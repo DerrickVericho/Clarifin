@@ -1,0 +1,11 @@
+[project]
+name = "clarifin"
+version = "0.1.0"
+description = "Add your description here"
+readme = "README.md"
+requires-python = ">=3.12"
+dependencies = [
+    "collection>=0.1.6",
+    "lxml>=6.1.2",
+    "pandas>=3.0.5",
+]

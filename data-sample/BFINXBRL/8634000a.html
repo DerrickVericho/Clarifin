@@ -1,0 +1,327 @@
+<?xml version="1.0"?>
+<!--?xml version="1.0"?--><!-- All Rights Reserved, Copyright (c) FUJITSU 2012 --><html xmlns="http://www.w3.org/1999/xhtml" xmlns:rpi="http://www.fujitsu.com/raportado/ixbrl" xmlns:xhtml="http://www.w3.org/1999/xhtml" xmlns:ix="http://www.xbrl.org/2008/inlineXBRL" xmlns:ixt="http://www.xbrl.org/inlineXBRL/transformation/2010-04-20" xmlns:link="http://www.xbrl.org/2003/linkbase" xmlns:ref="http://www.xbrl.org/2006/ref" xmlns:num="http://www.xbrl.org/dtr/type/numeric" xmlns:nonnum="http://www.xbrl.org/dtr/type/non-numeric" xmlns:xbrldt="http://xbrl.org/2005/xbrldt" xmlns:negated="http://www.xbrl.org/2009/role/negated" xmlns:idx-cor="http://www.idx.co.id/xbrl/taxonomy/2020-01-01/cor" xmlns:idx-dei="http://www.idx.co.id/xbrl/taxonomy/2020-01-01/dei" xmlns:xbrldi="http://xbrl.org/2006/xbrldi" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance" xmlns:xbrli="http://www.xbrl.org/2003/instance" xmlns:iso4217="http://www.xbrl.org/2003/iso4217" xmlns:xlink="http://www.w3.org/1999/xlink"> 
+ <!--8634000a.html--> 
+ <head> 
+  <title>Interstage XWand WebForm</title> 
+  <!-- following style tag will be converted to be inline styling HTML --> 
+  <!-- following style tag will not be converted to be inline styling HTML --> 
+  <style type="text/css"> @page { size: 43in 27in; margin: 0.15in; padding: 1em; } .ix_negated { background-color: yellow; } input[type='radio'][name^='IX'] { width: auto; } input[name^='IX'] { width: 80%; } select[name^='IX'] { width: 80%; } </style> 
+  <script type="text/javascript"> // var specialKeys = new Array(); specialKeys.push(8); // backspace //specialKeys.push(44); // comma (,) //specialKeys.push(46); // dot (.) var IsNumeric = function IsNumeric(e) { var keyCode = e.which ? e.which : e.keyCode; var allow = (keyCode &gt;= 48 &amp;&amp; keyCode &lt;= 57) || specialKeys.indexOf(keyCode) != -1; if (!allow) { e.preventDefault(); } }; function onBodyLoaded() { var moneteryItemTypeInputs = document.getElementsByClassName( "ix_monetary" ); var formatNumber = function (e) { let value = e.srcElement.value; if (value == '') return; value = value.replace(/\D/g, ''); value = new Number(value).toLocaleString('en-US'); e.srcElement.value = value; } for (var i = 0; i &lt; moneteryItemTypeInputs.length; i++) { var monetaryItemTypeInput = moneteryItemTypeInputs.item(i); monetaryItemTypeInput.addEventListener("keypress", IsNumeric); monetaryItemTypeInput.addEventListener('keyup', formatNumber); monetaryItemTypeInput.value = monetaryItemTypeInput.value.replace(/\.0*/, ''); } } // </script> 
+ </head> 
+ <body onload="onBodyLoaded()"> 
+  <p class="titleLeft" style="font-family: Arial, Helvetica, sans-serif;font-size: 13.5pt;font-weight: bold;color: #000000;padding: 5px;border-spacing: 0px;vertical-align: top;text-align: left;">[8634000a] Notes to the financial statements - Bonds Payable - Financing Industry </p> 
+  <div name="FORM_CONTAINER_DIMENSIONAL" class="prepareTemplateFormContainer" href="http://www.idx.co.id/role/IDX-rt_role-2020-01-01_8634000a"> 
+   <div> 
+    <div> 
+     <div> 
+      <table class="table01" style="font-family: Arial, Helvetica, sans-serif;font-size: 10pt;padding: 5px;border-spacing: 0px;text-align: center;width:auto;"> 
+       <tbody> 
+        <tr> 
+         <td class="titleLeft" colspan="4" style="font-family: Arial, Helvetica, sans-serif;font-size: 13.5pt;font-weight: bold;color: #000000;padding: 5px;border-spacing: 0px;vertical-align: top;text-align: left;">Catatan untuk utang obligasi </td> 
+         <td class="titleRight" style="font-family: Arial, Helvetica, sans-serif;font-size: 13.5pt;font-weight: bold;color: #000000;padding: 5px;border-spacing: 0px;vertical-align: top;text-align: right;text-align:right;" colspan="5">Notes for bonds payable </td> 
+        </tr> 
+        <tr> 
+         <td rowspan="2"/> 
+         <td class="colHeader01 dimensionalFormColumnHeader" style="width: 200px !important;padding: 1px;background-color: #b2bec9;color: #000000;text-decoration: underline;font-weight: bold;text-align: center;/* border-bottom: 1px solid #4e4d4d;*/            font-size: 8pt;min-width: 200px;max-width: 200px;;padding-left:1.5em">Nama obligasi</td> 
+         <td class="colHeader01 dimensionalFormColumnHeader" style="width: 200px !important;padding: 1px;background-color: #b2bec9;color: #000000;text-decoration: underline;font-weight: bold;text-align: center;/* border-bottom: 1px solid #4e4d4d;*/            font-size: 8pt;min-width: 200px;max-width: 200px;;padding-left:1.5em">Mata uang</td> 
+         <td class="colHeader01 dimensionalFormColumnHeader" style="width: 200px !important;padding: 1px;background-color: #b2bec9;color: #000000;text-decoration: underline;font-weight: bold;text-align: center;/* border-bottom: 1px solid #4e4d4d;*/            font-size: 8pt;min-width: 200px;max-width: 200px;;padding-left:1.5em">Utang obligasi, nilai dalam mata uang asing</td> 
+         <td class="colHeader01 dimensionalFormColumnHeader" style="width: 200px !important;padding: 1px;background-color: #b2bec9;color: #000000;text-decoration: underline;font-weight: bold;text-align: center;/* border-bottom: 1px solid #4e4d4d;*/            font-size: 8pt;min-width: 200px;max-width: 200px;;padding-left:1.5em">Jumlah obligasi, kotor</td> 
+         <td class="colHeader01 dimensionalFormColumnHeader" style="width: 200px !important;padding: 1px;background-color: #b2bec9;color: #000000;text-decoration: underline;font-weight: bold;text-align: center;/* border-bottom: 1px solid #4e4d4d;*/            font-size: 8pt;min-width: 200px;max-width: 200px;;padding-left:1.5em">Jatuh tempo obligasi</td> 
+         <td class="colHeader01 dimensionalFormColumnHeader" style="width: 200px !important;padding: 1px;background-color: #b2bec9;color: #000000;text-decoration: underline;font-weight: bold;text-align: center;/* border-bottom: 1px solid #4e4d4d;*/            font-size: 8pt;min-width: 200px;max-width: 200px;;padding-left:1.5em">Bunga</td> 
+         <td class="colHeader01 dimensionalFormColumnHeader" style="width: 200px !important;padding: 1px;background-color: #b2bec9;color: #000000;text-decoration: underline;font-weight: bold;text-align: center;/* border-bottom: 1px solid #4e4d4d;*/            font-size: 8pt;min-width: 200px;max-width: 200px;;padding-left:1.5em">Jenis bunga</td> 
+         <td rowspan="2"/> 
+        </tr> 
+        <tr> 
+         <td class="colHeader02 dimensionalFormColumnHeader" style="background-color: #b2bec9;/* border-bottom: 1px solid #4e4d4d;*/;min-width: 200px;max-width: 200px;;padding-left:1.5em">Bond name</td> 
+         <td class="colHeader02 dimensionalFormColumnHeader" style="background-color: #b2bec9;/* border-bottom: 1px solid #4e4d4d;*/;min-width: 200px;max-width: 200px;;padding-left:1.5em">Currency</td> 
+         <td class="colHeader02 dimensionalFormColumnHeader" style="background-color: #b2bec9;/* border-bottom: 1px solid #4e4d4d;*/;min-width: 200px;max-width: 200px;;padding-left:1.5em">Bonds payable, amount in foreign currency</td> 
+         <td class="colHeader02 dimensionalFormColumnHeader" style="background-color: #b2bec9;/* border-bottom: 1px solid #4e4d4d;*/;min-width: 200px;max-width: 200px;;padding-left:1.5em">Total bonds payable, gross</td> 
+         <td class="colHeader02 dimensionalFormColumnHeader" style="background-color: #b2bec9;/* border-bottom: 1px solid #4e4d4d;*/;min-width: 200px;max-width: 200px;;padding-left:1.5em">Due date for bonds payable</td> 
+         <td class="colHeader02 dimensionalFormColumnHeader" style="background-color: #b2bec9;/* border-bottom: 1px solid #4e4d4d;*/;min-width: 200px;max-width: 200px;;padding-left:1.5em">Interest rate</td> 
+         <td class="colHeader02 dimensionalFormColumnHeader" style="background-color: #b2bec9;/* border-bottom: 1px solid #4e4d4d;*/;min-width: 200px;max-width: 200px;;padding-left:1.5em">Interest rate type</td> 
+        </tr> 
+        <tr> 
+         <td class="rowHeaderLeft" style="padding: 1px;padding-right: 5px;padding-left: 5px;border-bottom: 1px solid #cccccc;text-align: left;color: #000000;vertical-align: top;font-size: 10pt;word-wrap:break-word;">Nama obligasi 1 </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:BondName" contextRef="CurrentYearInstant_8634000a_BondName1Member" id="IXF8634000aE02_1393_00009_00_0001" escape="false">Obligasi Berkelanjutan V BFI Finance Indonesia Tahap IV Tahun 2023 Seri C</ix:nonNumeric> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:Currency" contextRef="CurrentYearInstant_8634000a_BondName1Member" id="IXF8634000aE02_1390_00009_00_0001" escape="false">IDR</ix:nonNumeric> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonFraction name="idx-cor:BondsPayableAmountInForeignCurrency" contextRef="CurrentYearInstant_8634000a_BondName1Member" unitRef="IDR" xsi:nil="true" id="IXF8634000aE02_1380_00009_01_0001"/> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonFraction name="idx-cor:TotalBondsPayableGross" contextRef="CurrentYearInstant_8634000a_BondName1Member" unitRef="IDR" id="IXF8634000aE02_1396_00009_01_0001" format="ixt:numcommadot" decimals="-6" scale="6">625,000</ix:nonFraction> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:DueDateForBondPayable" contextRef="CurrentYearInstant_8634000a_BondName1Member" id="IXF8634000aE02_0008_00009_00_0001" escape="false">2026-04-14</ix:nonNumeric> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:InterestRate" contextRef="CurrentYearInstant_8634000a_BondName1Member" id="IXF8634000aE02_1386_00009_00_0001" escape="false">0.0715</ix:nonNumeric> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:InterestRateType" contextRef="CurrentYearInstant_8634000a_BondName1Member" id="IXF8634000aE02_1389_00009_00_0001" escape="false">Suku Bunga Tetap</ix:nonNumeric> </td> 
+         <td class="rowHeaderRight" style="padding: 1px;padding-right: 5px;padding-left: 5px;border-bottom: 1px solid #cccccc;text-align: right;color: #000000;vertical-align: top;font-size: 10pt;word-wrap:break-word;">Bond name 1 </td> 
+        </tr> 
+        <tr> 
+         <td class="rowHeaderLeft" style="padding: 1px;padding-right: 5px;padding-left: 5px;border-bottom: 1px solid #cccccc;text-align: left;color: #000000;vertical-align: top;font-size: 10pt;word-wrap:break-word;">Nama obligasi 2 </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:BondName" contextRef="CurrentYearInstant_8634000a_BondName2Member" id="IXF8634000aE02_1393_00010_00_0001" escape="false">Obligasi Berkelanjutan V BFI Finance Indonesia Tahap V Tahun 2023 Seri B</ix:nonNumeric> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:Currency" contextRef="CurrentYearInstant_8634000a_BondName2Member" id="IXF8634000aE02_1390_00010_00_0001" escape="false">IDR</ix:nonNumeric> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonFraction name="idx-cor:BondsPayableAmountInForeignCurrency" contextRef="CurrentYearInstant_8634000a_BondName2Member" unitRef="IDR" xsi:nil="true" id="IXF8634000aE02_1380_00010_01_0001"/> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonFraction name="idx-cor:TotalBondsPayableGross" contextRef="CurrentYearInstant_8634000a_BondName2Member" unitRef="IDR" id="IXF8634000aE02_1396_00010_01_0001" format="ixt:numcommadot" decimals="-6" scale="6">850,000</ix:nonFraction> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:DueDateForBondPayable" contextRef="CurrentYearInstant_8634000a_BondName2Member" id="IXF8634000aE02_0008_00010_00_0001" escape="false">2026-06-15</ix:nonNumeric> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:InterestRate" contextRef="CurrentYearInstant_8634000a_BondName2Member" id="IXF8634000aE02_1386_00010_00_0001" escape="false">0.07</ix:nonNumeric> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:InterestRateType" contextRef="CurrentYearInstant_8634000a_BondName2Member" id="IXF8634000aE02_1389_00010_00_0001" escape="false">Suku Bunga Tetap</ix:nonNumeric> </td> 
+         <td class="rowHeaderRight" style="padding: 1px;padding-right: 5px;padding-left: 5px;border-bottom: 1px solid #cccccc;text-align: right;color: #000000;vertical-align: top;font-size: 10pt;word-wrap:break-word;">Bond name 2 </td> 
+        </tr> 
+        <tr> 
+         <td class="rowHeaderLeft" style="padding: 1px;padding-right: 5px;padding-left: 5px;border-bottom: 1px solid #cccccc;text-align: left;color: #000000;vertical-align: top;font-size: 10pt;word-wrap:break-word;">Nama obligasi 3 </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:BondName" contextRef="CurrentYearInstant_8634000a_BondName3Member" id="IXF8634000aE02_1393_00011_00_0001" escape="false">Obligasi Berkelanjutan VI BFI Finance Indonesia Tahap I Tahun 2024 Seri B</ix:nonNumeric> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:Currency" contextRef="CurrentYearInstant_8634000a_BondName3Member" id="IXF8634000aE02_1390_00011_00_0001" escape="false">IDR</ix:nonNumeric> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonFraction name="idx-cor:BondsPayableAmountInForeignCurrency" contextRef="CurrentYearInstant_8634000a_BondName3Member" unitRef="IDR" xsi:nil="true" id="IXF8634000aE02_1380_00011_01_0001"/> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonFraction name="idx-cor:TotalBondsPayableGross" contextRef="CurrentYearInstant_8634000a_BondName3Member" unitRef="IDR" id="IXF8634000aE02_1396_00011_01_0001" format="ixt:numcommadot" decimals="-6" scale="6">200,000</ix:nonFraction> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:DueDateForBondPayable" contextRef="CurrentYearInstant_8634000a_BondName3Member" id="IXF8634000aE02_0008_00011_00_0001" escape="false">2026-09-25</ix:nonNumeric> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:InterestRate" contextRef="CurrentYearInstant_8634000a_BondName3Member" id="IXF8634000aE02_1386_00011_00_0001" escape="false">0.068</ix:nonNumeric> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:InterestRateType" contextRef="CurrentYearInstant_8634000a_BondName3Member" id="IXF8634000aE02_1389_00011_00_0001" escape="false">Suku Bunga Tetap</ix:nonNumeric> </td> 
+         <td class="rowHeaderRight" style="padding: 1px;padding-right: 5px;padding-left: 5px;border-bottom: 1px solid #cccccc;text-align: right;color: #000000;vertical-align: top;font-size: 10pt;word-wrap:break-word;">Bond name 3 </td> 
+        </tr> 
+        <tr> 
+         <td class="rowHeaderLeft" style="padding: 1px;padding-right: 5px;padding-left: 5px;border-bottom: 1px solid #cccccc;text-align: left;color: #000000;vertical-align: top;font-size: 10pt;word-wrap:break-word;">Nama obligasi 4 </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:BondName" contextRef="CurrentYearInstant_8634000a_BondName4Member" id="IXF8634000aE02_1393_00012_00_0001" escape="false">Obligasi Berkelanjutan VI BFI Finance Indonesia Tahap I Tahun 2024 Seri C</ix:nonNumeric> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:Currency" contextRef="CurrentYearInstant_8634000a_BondName4Member" id="IXF8634000aE02_1390_00012_00_0001" escape="false">IDR</ix:nonNumeric> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonFraction name="idx-cor:BondsPayableAmountInForeignCurrency" contextRef="CurrentYearInstant_8634000a_BondName4Member" unitRef="IDR" xsi:nil="true" id="IXF8634000aE02_1380_00012_01_0001"/> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonFraction name="idx-cor:TotalBondsPayableGross" contextRef="CurrentYearInstant_8634000a_BondName4Member" unitRef="IDR" id="IXF8634000aE02_1396_00012_01_0001" format="ixt:numcommadot" decimals="-6" scale="6">300,000</ix:nonFraction> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:DueDateForBondPayable" contextRef="CurrentYearInstant_8634000a_BondName4Member" id="IXF8634000aE02_0008_00012_00_0001" escape="false">2027-09-25</ix:nonNumeric> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:InterestRate" contextRef="CurrentYearInstant_8634000a_BondName4Member" id="IXF8634000aE02_1386_00012_00_0001" escape="false">0.069</ix:nonNumeric> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:InterestRateType" contextRef="CurrentYearInstant_8634000a_BondName4Member" id="IXF8634000aE02_1389_00012_00_0001" escape="false">Suku Bunga Tetap</ix:nonNumeric> </td> 
+         <td class="rowHeaderRight" style="padding: 1px;padding-right: 5px;padding-left: 5px;border-bottom: 1px solid #cccccc;text-align: right;color: #000000;vertical-align: top;font-size: 10pt;word-wrap:break-word;">Bond name 4 </td> 
+        </tr> 
+        <tr> 
+         <td class="rowHeaderLeft" style="padding: 1px;padding-right: 5px;padding-left: 5px;border-bottom: 1px solid #cccccc;text-align: left;color: #000000;vertical-align: top;font-size: 10pt;word-wrap:break-word;">Nama obligasi 5 </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:BondName" contextRef="CurrentYearInstant_8634000a_BondName5Member" id="IXF8634000aE02_1393_00013_00_0001" escape="false">Obligasi Berkelanjutan VI BFI Finance Indonesia Tahap II Tahun 2025 Seri A</ix:nonNumeric> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:Currency" contextRef="CurrentYearInstant_8634000a_BondName5Member" id="IXF8634000aE02_1390_00013_00_0001" escape="false">IDR</ix:nonNumeric> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonFraction name="idx-cor:BondsPayableAmountInForeignCurrency" contextRef="CurrentYearInstant_8634000a_BondName5Member" unitRef="IDR" xsi:nil="true" id="IXF8634000aE02_1380_00013_01_0001"/> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonFraction name="idx-cor:TotalBondsPayableGross" contextRef="CurrentYearInstant_8634000a_BondName5Member" unitRef="IDR" id="IXF8634000aE02_1396_00013_01_0001" format="ixt:numcommadot" decimals="-6" scale="6">414,300</ix:nonFraction> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:DueDateForBondPayable" contextRef="CurrentYearInstant_8634000a_BondName5Member" id="IXF8634000aE02_0008_00013_00_0001" escape="false">2026-06-27</ix:nonNumeric> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:InterestRate" contextRef="CurrentYearInstant_8634000a_BondName5Member" id="IXF8634000aE02_1386_00013_00_0001" escape="false">0.0645</ix:nonNumeric> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:InterestRateType" contextRef="CurrentYearInstant_8634000a_BondName5Member" id="IXF8634000aE02_1389_00013_00_0001" escape="false">Suku Bunga Tetap</ix:nonNumeric> </td> 
+         <td class="rowHeaderRight" style="padding: 1px;padding-right: 5px;padding-left: 5px;border-bottom: 1px solid #cccccc;text-align: right;color: #000000;vertical-align: top;font-size: 10pt;word-wrap:break-word;">Bond name 5 </td> 
+        </tr> 
+        <tr> 
+         <td class="rowHeaderLeft" style="padding: 1px;padding-right: 5px;padding-left: 5px;border-bottom: 1px solid #cccccc;text-align: left;color: #000000;vertical-align: top;font-size: 10pt;word-wrap:break-word;">Nama obligasi 6 </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:BondName" contextRef="CurrentYearInstant_8634000a_BondName6Member" id="IXF8634000aE02_1393_00014_00_0001" escape="false">Obligasi Berkelanjutan VI BFI Finance Indonesia Tahap II Tahun 2025 Seri B</ix:nonNumeric> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:Currency" contextRef="CurrentYearInstant_8634000a_BondName6Member" id="IXF8634000aE02_1390_00014_00_0001" escape="false">IDR</ix:nonNumeric> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonFraction name="idx-cor:BondsPayableAmountInForeignCurrency" contextRef="CurrentYearInstant_8634000a_BondName6Member" unitRef="IDR" xsi:nil="true" id="IXF8634000aE02_1380_00014_01_0001"/> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonFraction name="idx-cor:TotalBondsPayableGross" contextRef="CurrentYearInstant_8634000a_BondName6Member" unitRef="IDR" id="IXF8634000aE02_1396_00014_01_0001" format="ixt:numcommadot" decimals="-6" scale="6">265,700</ix:nonFraction> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:DueDateForBondPayable" contextRef="CurrentYearInstant_8634000a_BondName6Member" id="IXF8634000aE02_0008_00014_00_0001" escape="false">2027-06-17</ix:nonNumeric> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:InterestRate" contextRef="CurrentYearInstant_8634000a_BondName6Member" id="IXF8634000aE02_1386_00014_00_0001" escape="false">0.068</ix:nonNumeric> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:InterestRateType" contextRef="CurrentYearInstant_8634000a_BondName6Member" id="IXF8634000aE02_1389_00014_00_0001" escape="false">Suku Bunga Tetap</ix:nonNumeric> </td> 
+         <td class="rowHeaderRight" style="padding: 1px;padding-right: 5px;padding-left: 5px;border-bottom: 1px solid #cccccc;text-align: right;color: #000000;vertical-align: top;font-size: 10pt;word-wrap:break-word;">Bond name 6 </td> 
+        </tr> 
+        <tr> 
+         <td class="rowHeaderLeft" style="padding: 1px;padding-right: 5px;padding-left: 5px;border-bottom: 1px solid #cccccc;text-align: left;color: #000000;vertical-align: top;font-size: 10pt;word-wrap:break-word;">Nama obligasi 7 </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:BondName" contextRef="CurrentYearInstant_8634000a_BondName7Member" id="IXF8634000aE02_1393_00015_00_0001" escape="false">Obligasi Berkelanjutan VI BFI Finance Indonesia Tahap II Tahun 2025 Seri C</ix:nonNumeric> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:Currency" contextRef="CurrentYearInstant_8634000a_BondName7Member" id="IXF8634000aE02_1390_00015_00_0001" escape="false">IDR</ix:nonNumeric> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonFraction name="idx-cor:BondsPayableAmountInForeignCurrency" contextRef="CurrentYearInstant_8634000a_BondName7Member" unitRef="IDR" xsi:nil="true" id="IXF8634000aE02_1380_00015_01_0001"/> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonFraction name="idx-cor:TotalBondsPayableGross" contextRef="CurrentYearInstant_8634000a_BondName7Member" unitRef="IDR" id="IXF8634000aE02_1396_00015_01_0001" format="ixt:numcommadot" decimals="-6" scale="6">320,000</ix:nonFraction> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:DueDateForBondPayable" contextRef="CurrentYearInstant_8634000a_BondName7Member" id="IXF8634000aE02_0008_00015_00_0001" escape="false">2028-06-17</ix:nonNumeric> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:InterestRate" contextRef="CurrentYearInstant_8634000a_BondName7Member" id="IXF8634000aE02_1386_00015_00_0001" escape="false">0.069</ix:nonNumeric> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:InterestRateType" contextRef="CurrentYearInstant_8634000a_BondName7Member" id="IXF8634000aE02_1389_00015_00_0001" escape="false">Suku Bunga Tetap</ix:nonNumeric> </td> 
+         <td class="rowHeaderRight" style="padding: 1px;padding-right: 5px;padding-left: 5px;border-bottom: 1px solid #cccccc;text-align: right;color: #000000;vertical-align: top;font-size: 10pt;word-wrap:break-word;">Bond name 7 </td> 
+        </tr> 
+        <tr> 
+         <td class="rowHeaderLeft" style="padding: 1px;padding-right: 5px;padding-left: 5px;border-bottom: 1px solid #cccccc;text-align: left;color: #000000;vertical-align: top;font-size: 10pt;word-wrap:break-word;">Nama obligasi 8 </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:BondName" contextRef="CurrentYearInstant_8634000a_BondName8Member" xsi:nil="true" escape="false" id="IXF8634000aE02_1393_00016_00_0001"/> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:Currency" contextRef="CurrentYearInstant_8634000a_BondName8Member" xsi:nil="true" escape="false" id="IXF8634000aE02_1390_00016_00_0001"/> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonFraction name="idx-cor:BondsPayableAmountInForeignCurrency" contextRef="CurrentYearInstant_8634000a_BondName8Member" unitRef="IDR" xsi:nil="true" id="IXF8634000aE02_1380_00016_01_0001"/> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonFraction name="idx-cor:TotalBondsPayableGross" contextRef="CurrentYearInstant_8634000a_BondName8Member" unitRef="IDR" xsi:nil="true" id="IXF8634000aE02_1396_00016_01_0001"/> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:DueDateForBondPayable" contextRef="CurrentYearInstant_8634000a_BondName8Member" xsi:nil="true" escape="false" id="IXF8634000aE02_0008_00016_00_0001"/> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:InterestRate" contextRef="CurrentYearInstant_8634000a_BondName8Member" xsi:nil="true" escape="false" id="IXF8634000aE02_1386_00016_00_0001"/> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:InterestRateType" contextRef="CurrentYearInstant_8634000a_BondName8Member" xsi:nil="true" escape="false" id="IXF8634000aE02_1389_00016_00_0001"/> </td> 
+         <td class="rowHeaderRight" style="padding: 1px;padding-right: 5px;padding-left: 5px;border-bottom: 1px solid #cccccc;text-align: right;color: #000000;vertical-align: top;font-size: 10pt;word-wrap:break-word;">Bond name 8 </td> 
+        </tr> 
+        <tr> 
+         <td class="rowHeaderLeft" style="padding: 1px;padding-right: 5px;padding-left: 5px;border-bottom: 1px solid #cccccc;text-align: left;color: #000000;vertical-align: top;font-size: 10pt;word-wrap:break-word;">Nama obligasi 9 </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:BondName" contextRef="CurrentYearInstant_8634000a_BondName9Member" xsi:nil="true" escape="false" id="IXF8634000aE02_1393_00017_00_0001"/> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:Currency" contextRef="CurrentYearInstant_8634000a_BondName9Member" xsi:nil="true" escape="false" id="IXF8634000aE02_1390_00017_00_0001"/> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonFraction name="idx-cor:BondsPayableAmountInForeignCurrency" contextRef="CurrentYearInstant_8634000a_BondName9Member" unitRef="IDR" xsi:nil="true" id="IXF8634000aE02_1380_00017_01_0001"/> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonFraction name="idx-cor:TotalBondsPayableGross" contextRef="CurrentYearInstant_8634000a_BondName9Member" unitRef="IDR" xsi:nil="true" id="IXF8634000aE02_1396_00017_01_0001"/> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:DueDateForBondPayable" contextRef="CurrentYearInstant_8634000a_BondName9Member" xsi:nil="true" escape="false" id="IXF8634000aE02_0008_00017_00_0001"/> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:InterestRate" contextRef="CurrentYearInstant_8634000a_BondName9Member" xsi:nil="true" escape="false" id="IXF8634000aE02_1386_00017_00_0001"/> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:InterestRateType" contextRef="CurrentYearInstant_8634000a_BondName9Member" xsi:nil="true" escape="false" id="IXF8634000aE02_1389_00017_00_0001"/> </td> 
+         <td class="rowHeaderRight" style="padding: 1px;padding-right: 5px;padding-left: 5px;border-bottom: 1px solid #cccccc;text-align: right;color: #000000;vertical-align: top;font-size: 10pt;word-wrap:break-word;">Bond name 9 </td> 
+        </tr> 
+        <tr> 
+         <td class="rowHeaderLeft" style="padding: 1px;padding-right: 5px;padding-left: 5px;border-bottom: 1px solid #cccccc;text-align: left;color: #000000;vertical-align: top;font-size: 10pt;word-wrap:break-word;">Nama obligasi 10 </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:BondName" contextRef="CurrentYearInstant_8634000a_BondName10Member" xsi:nil="true" escape="false" id="IXF8634000aE02_1393_00008_00_0001"/> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:Currency" contextRef="CurrentYearInstant_8634000a_BondName10Member" xsi:nil="true" escape="false" id="IXF8634000aE02_1390_00008_00_0001"/> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonFraction name="idx-cor:BondsPayableAmountInForeignCurrency" contextRef="CurrentYearInstant_8634000a_BondName10Member" unitRef="IDR" xsi:nil="true" id="IXF8634000aE02_1380_00008_01_0001"/> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonFraction name="idx-cor:TotalBondsPayableGross" contextRef="CurrentYearInstant_8634000a_BondName10Member" unitRef="IDR" xsi:nil="true" id="IXF8634000aE02_1396_00008_01_0001"/> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:DueDateForBondPayable" contextRef="CurrentYearInstant_8634000a_BondName10Member" xsi:nil="true" escape="false" id="IXF8634000aE02_0008_00008_00_0001"/> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:InterestRate" contextRef="CurrentYearInstant_8634000a_BondName10Member" xsi:nil="true" escape="false" id="IXF8634000aE02_1386_00008_00_0001"/> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:InterestRateType" contextRef="CurrentYearInstant_8634000a_BondName10Member" xsi:nil="true" escape="false" id="IXF8634000aE02_1389_00008_00_0001"/> </td> 
+         <td class="rowHeaderRight" style="padding: 1px;padding-right: 5px;padding-left: 5px;border-bottom: 1px solid #cccccc;text-align: right;color: #000000;vertical-align: top;font-size: 10pt;word-wrap:break-word;">Bond name 10 </td> 
+        </tr> 
+        <tr> 
+         <td class="rowHeaderLeft" style="padding: 1px;padding-right: 5px;padding-left: 5px;border-bottom: 1px solid #cccccc;text-align: left;color: #000000;vertical-align: top;font-size: 10pt;word-wrap:break-word;">Obligasi lainnya </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:BondName" contextRef="CurrentYearInstant_8634000a_OtherBondsMember" xsi:nil="true" escape="false" id="IXF8634000aE02_1393_00018_00_0001"/> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:Currency" contextRef="CurrentYearInstant_8634000a_OtherBondsMember" xsi:nil="true" escape="false" id="IXF8634000aE02_1390_00018_00_0001"/> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonFraction name="idx-cor:BondsPayableAmountInForeignCurrency" contextRef="CurrentYearInstant_8634000a_OtherBondsMember" unitRef="IDR" xsi:nil="true" id="IXF8634000aE02_1380_00018_01_0001"/> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonFraction name="idx-cor:TotalBondsPayableGross" contextRef="CurrentYearInstant_8634000a_OtherBondsMember" unitRef="IDR" xsi:nil="true" id="IXF8634000aE02_1396_00018_01_0001"/> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:DueDateForBondPayable" contextRef="CurrentYearInstant_8634000a_OtherBondsMember" xsi:nil="true" escape="false" id="IXF8634000aE02_0008_00018_00_0001"/> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:InterestRate" contextRef="CurrentYearInstant_8634000a_OtherBondsMember" xsi:nil="true" escape="false" id="IXF8634000aE02_1386_00018_00_0001"/> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonNumeric name="idx-cor:InterestRateType" contextRef="CurrentYearInstant_8634000a_OtherBondsMember" xsi:nil="true" escape="false" id="IXF8634000aE02_1389_00018_00_0001"/> </td> 
+         <td class="rowHeaderRight" style="padding: 1px;padding-right: 5px;padding-left: 5px;border-bottom: 1px solid #cccccc;text-align: right;color: #000000;vertical-align: top;font-size: 10pt;word-wrap:break-word;">Other bonds </td> 
+        </tr> 
+        <tr> 
+         <td class="rowHeaderLeft" style="padding: 1px;padding-right: 5px;padding-left: 5px;border-bottom: 1px solid #cccccc;text-align: left;color: #000000;vertical-align: top;font-size: 10pt;font-weight:bold;;word-wrap:break-word;">Nama obligasi </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;;background-color:#B8B8B8"/> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;;background-color:#B8B8B8"/> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;;background-color:#B8B8B8"/> 
+         <td class="valueCell totalValueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;;background-color:#00B0F0"> 
+          <ix:nonFraction name="idx-cor:TotalBondsPayableGross" contextRef="CurrentYearInstant" unitRef="IDR" id="IXF8634000aE02_1396_00001_01_0002" format="ixt:numcommadot" decimals="-6" scale="6">2,975,000</ix:nonFraction> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;;background-color:#B8B8B8"/> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;;background-color:#B8B8B8"/> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;;background-color:#B8B8B8"/> 
+         <td class="rowHeaderRight" style="padding: 1px;padding-right: 5px;padding-left: 5px;border-bottom: 1px solid #cccccc;text-align: right;color: #000000;vertical-align: top;font-size: 10pt;font-weight:bold;;word-wrap:break-word;">Bond name </td> 
+        </tr> 
+       </tbody> 
+      </table> 
+     </div> 
+    </div> 
+   </div> 
+  </div> 
+  <div name="FORM_CONTAINER_FIXED" class="prepareTemplateFormContainer" href="http://www.idx.co.id/role/IDX-rt_role-2020-01-01_8634000b"> 
+   <div> 
+    <div> 
+     <div> 
+      <table class="table01" style="font-family: Arial, Helvetica, sans-serif;font-size: 10pt;padding: 5px;border-spacing: 0px;text-align: center;width:100%;"> 
+       <tbody> 
+        <tr> 
+         <td class="titleLeft" colspan="2" style="font-family: Arial, Helvetica, sans-serif;font-size: 13.5pt;font-weight: bold;color: #000000;padding: 5px;border-spacing: 0px;vertical-align: top;text-align: left;">Catatan untuk utang obligasi </td> 
+         <td class="titleRight" colspan="2" style="font-family: Arial, Helvetica, sans-serif;font-size: 13.5pt;font-weight: bold;color: #000000;padding: 5px;border-spacing: 0px;vertical-align: top;text-align: right;">Notes for bonds payable </td> 
+        </tr> 
+        <tr> 
+         <td/> 
+         <td class="colHeader01" style="width: 200px !important;padding: 1px;background-color: #b2bec9;color: #000000;text-decoration: underline;font-weight: bold;text-align: center;/* border-bottom: 1px solid #4e4d4d;*/            font-size: 8pt;width:20%;">  2026-03-31</td> 
+         <td class="colHeader01" style="width: 200px !important;padding: 1px;background-color: #b2bec9;color: #000000;text-decoration: underline;font-weight: bold;text-align: center;/* border-bottom: 1px solid #4e4d4d;*/            font-size: 8pt;width:20%;">  2025-12-31</td> 
+        </tr> 
+        <tr> 
+         <td class="rowHeaderLeft" style="padding: 1px;padding-right: 5px;padding-left: 5px;border-bottom: 1px solid #cccccc;text-align: left;color: #000000;vertical-align: top;font-size: 10pt;width:30%;;word-wrap:break-word;;font-weight:bold;">Catatan untuk utang obligasi </td> 
+         <td class="valueCell totalValueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;;background-color:#B8B8B8"/> 
+         <td class="valueCell totalValueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;;background-color:#B8B8B8"/> 
+         <td class="rowHeaderRight" style="padding: 1px;padding-right: 5px;padding-left: 5px;border-bottom: 1px solid #cccccc;text-align: right;color: #000000;vertical-align: top;font-size: 10pt;width:30%;;word-wrap:break-word;;font-weight:bold;">Notes for bonds payable </td> 
+        </tr> 
+        <tr> 
+         <td class="rowHeaderLeft" style="padding: 1px;padding-right: 5px;padding-left: 5px;border-bottom: 1px solid #cccccc;text-align: left;color: #000000;vertical-align: top;font-size: 10pt;width:30%;;padding-left:1.5em;font-weight:bold;;word-wrap:break-word;">Jumlah obligasi, kotor</td> 
+         <td class="valueCell totalValueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;;background-color:#00B0F0"> 
+          <ix:nonFraction name="idx-cor:TotalBondsPayableGross" contextRef="CurrentYearInstant" unitRef="IDR" id="IXF8634000aE02_1396_00001_01_0001" format="ixt:numcommadot" decimals="-6" scale="6">2,975,000</ix:nonFraction> </td> 
+         <td class="valueCell totalValueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;;background-color:#00B0F0"> 
+          <ix:nonFraction name="idx-cor:TotalBondsPayableGross" contextRef="PriorEndYearInstant" unitRef="IDR" id="IXF8634000aE02_1396_00003_01_0001" format="ixt:numcommadot" decimals="-6" scale="6">3,231,000</ix:nonFraction> </td> 
+         <td class="rowHeaderRight fixedFormRowHeaderRight" style="padding: 1px;padding-right: 5px;padding-left: 5px;border-bottom: 1px solid #cccccc;text-align: right;color: #000000;vertical-align: top;font-size: 10pt;width:30%;;padding-right:1.5em;font-weight:bold;;word-wrap:break-word;">Total bonds payable, gross</td> 
+        </tr> 
+        <tr> 
+         <td class="rowHeaderLeft" style="padding: 1px;padding-right: 5px;padding-left: 5px;border-bottom: 1px solid #cccccc;text-align: left;color: #000000;vertical-align: top;font-size: 10pt;width:30%;;padding-left:3.0em;word-wrap:break-word;">Biaya penerbitan obligasi yang belum diamortisasi</td> 
+         <td class="valueCell negatedValueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          (<ix:nonFraction name="idx-cor:UnamortizedBondIssuanceCost" contextRef="CurrentYearInstant" unitRef="IDR" id="IXF8634000aE02_1394_00001_01_0001" format="ixt:numcommadot" decimals="-6" scale="6">4,004</ix:nonFraction>) </td> 
+         <td class="valueCell negatedValueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          (<ix:nonFraction name="idx-cor:UnamortizedBondIssuanceCost" contextRef="PriorEndYearInstant" unitRef="IDR" id="IXF8634000aE02_1394_00003_01_0001" format="ixt:numcommadot" decimals="-6" scale="6">5,541</ix:nonFraction>) </td> 
+         <td class="rowHeaderRight fixedFormRowHeaderRight" style="padding: 1px;padding-right: 5px;padding-left: 5px;border-bottom: 1px solid #cccccc;text-align: right;color: #000000;vertical-align: top;font-size: 10pt;width:30%;;padding-right:3.0em;word-wrap:break-word;">Unamortized bond issuance cost</td> 
+        </tr> 
+        <tr> 
+         <td class="rowHeaderLeft" style="padding: 1px;padding-right: 5px;padding-left: 5px;border-bottom: 1px solid #cccccc;text-align: left;color: #000000;vertical-align: top;font-size: 10pt;width:30%;;padding-left:1.5em;font-weight:bold;;word-wrap:break-word;">Jumlah utang obligasi, bersih</td> 
+         <td class="valueCell totalValueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;;background-color:#00B0F0"> 
+          <ix:nonFraction name="idx-cor:BondsPayable" contextRef="CurrentYearInstant" unitRef="IDR" id="IXF8634000aE02_0032_00001_01_0001" format="ixt:numcommadot" decimals="-6" scale="6">2,970,996</ix:nonFraction> </td> 
+         <td class="valueCell totalValueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;;background-color:#00B0F0"> 
+          <ix:nonFraction name="idx-cor:BondsPayable" contextRef="PriorEndYearInstant" unitRef="IDR" id="IXF8634000aE02_0032_00003_01_0001" format="ixt:numcommadot" decimals="-6" scale="6">3,225,459</ix:nonFraction> </td> 
+         <td class="rowHeaderRight fixedFormRowHeaderRight" style="padding: 1px;padding-right: 5px;padding-left: 5px;border-bottom: 1px solid #cccccc;text-align: right;color: #000000;vertical-align: top;font-size: 10pt;width:30%;;padding-right:1.5em;font-weight:bold;;word-wrap:break-word;">Total bonds payable, net</td> 
+        </tr> 
+        <tr> 
+         <td class="rowHeaderLeft" style="padding: 1px;padding-right: 5px;padding-left: 5px;border-bottom: 1px solid #cccccc;text-align: left;color: #000000;vertical-align: top;font-size: 10pt;width:30%;;padding-left:3.0em;word-wrap:break-word;">Liabilitas jangka panjang yang jatuh tempo dalam satu tahun atas utang obligasi</td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonFraction name="idx-cor:CurrentMaturitiesOfBondsPayable" contextRef="CurrentYearInstant" unitRef="IDR" id="IXF8634000aE02_0082_00001_01_0001" format="ixt:numcommadot" decimals="-6" scale="6">2,086,411</ix:nonFraction> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonFraction name="idx-cor:CurrentMaturitiesOfBondsPayable" contextRef="PriorEndYearInstant" unitRef="IDR" id="IXF8634000aE02_0082_00003_01_0001" format="ixt:numcommadot" decimals="-6" scale="6">2,341,316</ix:nonFraction> </td> 
+         <td class="rowHeaderRight fixedFormRowHeaderRight" style="padding: 1px;padding-right: 5px;padding-left: 5px;border-bottom: 1px solid #cccccc;text-align: right;color: #000000;vertical-align: top;font-size: 10pt;width:30%;;padding-right:3.0em;word-wrap:break-word;">Current maturities of bonds payable</td> 
+        </tr> 
+        <tr> 
+         <td class="rowHeaderLeft" style="padding: 1px;padding-right: 5px;padding-left: 5px;border-bottom: 1px solid #cccccc;text-align: left;color: #000000;vertical-align: top;font-size: 10pt;width:30%;;padding-left:3.0em;word-wrap:break-word;">Liabilitas jangka panjang atas utang obligasi</td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonFraction name="idx-cor:LongTermBondsPayable" contextRef="CurrentYearInstant" unitRef="IDR" id="IXF8634000aE02_0215_00001_01_0001" format="ixt:numcommadot" decimals="-6" scale="6">884,585</ix:nonFraction> </td> 
+         <td class="valueCell" style="min-width: 200px;padding: 1px;border-bottom: 1px solid #cccccc;text-align: right;vertical-align: top;font-size: 10pt;background-color: #caecfd;border-left: 3px solid white;border-right: 3px solid white;text-align:center;"> 
+          <ix:nonFraction name="idx-cor:LongTermBondsPayable" contextRef="PriorEndYearInstant" unitRef="IDR" id="IXF8634000aE02_0215_00003_01_0001" format="ixt:numcommadot" decimals="-6" scale="6">884,143</ix:nonFraction> </td> 
+         <td class="rowHeaderRight fixedFormRowHeaderRight" style="padding: 1px;padding-right: 5px;padding-left: 5px;border-bottom: 1px solid #cccccc;text-align: right;color: #000000;vertical-align: top;font-size: 10pt;width:30%;;padding-right:3.0em;word-wrap:break-word;">Long-term bonds payable</td> 
+        </tr> 
+       </tbody> 
+      </table> 
+     </div> 
+    </div> 
+   </div> 
+  </div> 
+ </body> 
+</html>
