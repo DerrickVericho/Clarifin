@@ -293,7 +293,7 @@ A plain fact:
 
 ```
 role_code    4322000
-concept      idx-cor:InterestIncome
+concept      InterestIncome
 label        Pendapatan bunga
 context_ref  CurrentYearDuration
 unit         IDR
@@ -306,7 +306,7 @@ A breakdown cell:
 
 ```
 role_code    4410000
-concept      idx-cor:BalanceBeforeRestatementAtBeginningOfPeriod
+concept      BalanceBeforeRestatementAtBeginningOfPeriod
 label        NULL
 context_ref  CurrentYearInstant_4410000_CommonStocksMember
 unit         IDR
@@ -321,9 +321,9 @@ in that filing rather than being a nearest neighbour:
 
 ```sql
 SELECT concept, label, value FROM fact WHERE label ILIKE '%bunga%';
---  idx-cor:InterestIncome      Pendapatan bunga
---  idx-cor:InterestExpenses    Beban bunga
---  idx-cor:InterestPayables    Utang bunga
+--  InterestIncome      Pendapatan bunga
+--  InterestExpenses    Beban bunga
+--  InterestPayables    Utang bunga
 ```
 
 This matters because `InterestIncome`, `InterestIncomeFromSharia` and
@@ -334,6 +334,12 @@ accounting. A near-miss does not raise an error; it returns a plausible wrong nu
 and no single row label — for the first row of each group the HTML yields the *group*
 heading rather than the row's own, so any string pulled from that geometry is one axis
 picked arbitrarily. `members` is the precise identity and needs no HTML at all.
+
+**`concept` carries no namespace prefix.** The filing tags it `idx-cor:InterestIncome`;
+the store holds `InterestIncome`. Every fact in every filing comes from the one `idx-cor`
+namespace — `idx-dei` exists only in `1000000.html`, which produces no facts — so the prefix
+distinguishes nothing and would appear in every `WHERE concept = …` for free. The 1,229
+distinct local names across the seven sampled packages are unique without it.
 
 **`unit` lives here, not on a concept table.** It is `IDR` for almost everything and
 `IDRPerShares` for per-share figures today, but a USD reporter makes it `USD` — the unit
@@ -376,7 +382,7 @@ Two kinds live here, told apart by the context's `members`:
 
 ```
 role_code    4610000
-concept      idx-cor:BasisOfPreparationOfConsolidatedFinancialStatementsTextBlock
+concept      BasisOfPreparationOfConsolidatedFinancialStatementsTextBlock
 label        Dasar penyusunan laporan keuangan konsolidasian
 text         Laporan keuangan konsolidasian ini disajikan dalam Rupiah, yang merupakan
              mata uang fungsional Bank. …

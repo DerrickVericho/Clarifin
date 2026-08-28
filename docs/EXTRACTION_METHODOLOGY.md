@@ -177,6 +177,13 @@ Store `value` as an exact decimal, not a float. Keep the original `text` and `sc
 it — when a figure ever looks wrong by a factor of a thousand, these two fields answer the
 question without re-downloading the filing.
 
+Strip the namespace prefix from `name`: `idx-cor:InterestIncome` becomes
+`InterestIncome`. Across the seven sampled packages there are 1,229 distinct local names and
+none of them occurs under more than one prefix, so the strip cannot collide; the only other
+prefix, `idx-dei:`, appears solely in `1000000.html`, which emits no facts. The prefix is
+namespace bookkeeping the store has exactly one of — carrying it would put it in every query
+predicate and every assertion for nothing.
+
 MUST NOT derive scale from the issuer, the sector, or
 `LevelOfRoundingUsedInFinancialStatements`. Three different scales are in use across issuers,
 and the P&L file mixes scales internally because earnings per share carries `scale="0"` while
@@ -276,7 +283,7 @@ Shape only. Types and constraints belong to the ERD, which comes later.
 |---|---|---|
 | `role_code` | filename | e.g. `4322000` |
 | `role_title` | read from the file | e.g. `Statement of profit or loss ... - Financial and Sharia Industry` |
-| `concept` | `name` attribute | e.g. `idx-cor:InterestIncome` |
+| `concept` | `name` attribute, prefix stripped | e.g. `InterestIncome` |
 | `context_ref` | `contextRef` attribute | e.g. `CurrentYearDuration` |
 | `period_start`, `period_end`, `is_instant` | Step 4 | resolved dates |
 | `unit` | `unitRef` | `IDR` or `IDRPerShares` in every filing sampled |
@@ -394,7 +401,7 @@ One fact, end to end.
 role_code     4322000
 role_title    Statement of profit or loss and other comprehensive income,
               OCI components presented before tax, by nature - Financial and Sharia Industry
-concept       idx-cor:InterestIncome
+concept       InterestIncome
 context_ref   CurrentYearDuration
 period_start  2026-01-01
 period_end    2026-06-30

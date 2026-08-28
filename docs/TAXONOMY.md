@@ -319,7 +319,7 @@ Attribute frequency across all 42,897 `ix:nonFraction` elements in the sampled f
 
 | Attribute | Present | Meaning | Must read |
 |---|---|---|---|
-| `name` | 100% | canonical concept, prefixed `idx-cor:` (figures) or `idx-dei:` (metadata) | yes |
+| `name` | 100% | canonical concept, prefixed `idx-cor:` (figures) or `idx-dei:` (metadata) — the prefix is stripped on extraction, see EXTRACTION_METHODOLOGY.md §3 Step 6 | yes |
 | `contextRef` | 100% | period identifier, see §6 | yes |
 | `unitRef` | 100% | `IDR` or `IDRPerShares` in every filing sampled | yes |
 | `id` | 100% | internal unique id | no |
