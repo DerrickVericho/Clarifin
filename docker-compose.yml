@@ -1,1 +1,35 @@
-# Postgres
+services:
+  db:
+    image: postgres:17
+    container_name: clarifin-db
+    restart: unless-stopped
+
+    environment:
+      POSTGRES_DB: clarifin
+      POSTGRES_USER: clarifin
+      # Local-only container. Override in .env before this is reachable by anything else.
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-clarifin}
+      # C.UTF-8, not the host locale: deterministic sort order for the Indonesian
+      # labels, and a collation that does not change under the database when the
+      # image's OS is upgraded.
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C.UTF-8"
+
+    # Bound to loopback on purpose. A bare "5432:5432" publishes the database to
+    # every machine on the network, which Docker Desktop does without asking.
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+
+    volumes:
+      # A named volume, never a bind mount to the Windows filesystem: Postgres needs
+      # POSIX permissions on PGDATA that an NTFS bind mount cannot give it.
+      - pgdata:/var/lib/postgresql/data
+      - ./db:/docker-entrypoint-initdb.d:ro
+
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U clarifin -d clarifin"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  pgdata:

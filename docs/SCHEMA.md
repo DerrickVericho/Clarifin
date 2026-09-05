@@ -15,25 +15,29 @@ destination, not the journey.
 ## 1. The shape in one picture
 
 ```
-filing  ──┬──►  role      ──┬──►  fact         (every reported number)
-          │                 │
-          └──►  context   ──┴──►  disclosure   (prose, and member names)
+filing  ──►  role  ──┬──►  fact         (every reported number)
+                     │
+                     └──►  disclosure   (prose, and member names)
 ```
+
+Three tables hang off `filing`, not four. There is no `context` table: everything it held
+is either constant per filing (the dates) or already parsed out of the `contextRef` string
+(`is_instant`, `members`), so it is stored on the fact itself. See section 4.
 
 One uploaded package produces exactly one `filing` row. Everything else hangs off it and
 dies with it (`ON DELETE CASCADE`).
 
-Measured across seven filings, one per IDX taxonomy entry point:
+Measured across seven filings (those stocks for sample are not financial advice), one per IDX taxonomy entry point:
 
-| Ticker | FY | Q | role | context | fact | disclosure | of the facts: plain / breakdown |
-|---|---|---|---|---|---|---|---|
-| ASII | 2026 | 2 | 26 | 408 | 1,917 | 184 | 428 / 1,673 |
-| BBCA | 2026 | 2 | 18 | 123 | 1,478 | 39 | 436 / 1,081 |
-| BFIN | 2026 | 1 | 14 | 92 | 231 | 99 | 141 / 189 |
-| BSDE | 2026 | 2 | 18 | 134 | 364 | 111 | 212 / 263 |
-| PANS | 2026 | 2 | 7 | 34 | 156 | 23 | 119 / 60 |
-| PNLF | 2026 | 2 | 5 | 59 | 180 | 0 | 74 / 106 |
-| PTPP | 2026 | 2 | 9 | 68 | 258 | 0 | 140 / 118 |
+| Ticker | FY | Q | role | fact | disclosure | of the facts: plain / breakdown |
+|---|---|---|---|---|---|---|
+| ASII | 2026 | 2 | 26 | 1,917 | 184 | 428 / 1,673 |
+| BBCA | 2026 | 2 | 18 | 1,478 | 39 | 436 / 1,081 |
+| BFIN | 2026 | 1 | 14 | 231 | 99 | 141 / 189 |
+| BSDE | 2026 | 2 | 18 | 364 | 111 | 212 / 263 |
+| PANS | 2026 | 2 | 7 | 156 | 23 | 119 / 60 |
+| PNLF | 2026 | 2 | 5 | 180 | 0 | 74 / 106 |
+| PTPP | 2026 | 2 | 9 | 258 | 0 | 140 / 118 |
 
 Two filings with zero `disclosure` rows are normal, not a failed run. Prose tagging is
 optional and some issuers do none.
@@ -49,27 +53,20 @@ database is only meaningful relative to a row here.
 CREATE TABLE filing (
     id                bigserial PRIMARY KEY,
     source_sha256     char(64) UNIQUE NOT NULL,
-    source_filename   text NOT NULL,
     ingested_at       timestamptz NOT NULL DEFAULT now(),
-
     ticker            text NOT NULL,
     entity_name       text NOT NULL,
     fiscal_year       int  NOT NULL,
     quarter           smallint NOT NULL CHECK (quarter BETWEEN 1 AND 4),
-
     entry_point       char(1) NOT NULL,
     entity_main_industry     text NOT NULL,
     sector, subsector, industry, subindustry  text NOT NULL,
     controlling_shareholder  text,
-
     currency          text NOT NULL,
     conversion_rate   numeric,
     level_of_rounding text NOT NULL,
     audit_status      text NOT NULL,
     auditor_opinion   text,
-
-    facts_emitted, facts_plain, facts_dimensional,
-    facts_nil_skipped, facts_prior_period_skipped   int NOT NULL,
     warnings          jsonb NOT NULL DEFAULT '[]'
 );
 ```
@@ -93,15 +90,14 @@ conversion_rate             17880.00000
 level_of_rounding           Jutaan / In Million
 audit_status                Tidak Diaudit / Unaudit
 auditor_opinion             NULL
-source_filename             BBCAXBRL
 source_sha256               247c28443d2ff38f0d77346ca1c42822bc56253d3600b1266940bad4715f61b7
-facts_emitted               1517
-facts_plain                  436
-facts_dimensional           1081
-facts_nil_skipped           2425
-facts_prior_period_skipped  1549
 warnings                    []
 ```
+
+**`warnings` is the only run counter kept.** `extract_facts` produces ten more and none of
+them are columns here, for two different reasons.
+
+
 
 ### Columns that will bite you if you skim
 
@@ -115,17 +111,19 @@ CASE WHEN currency LIKE '%IDR%' THEN value ELSE value * conversion_rate END
 ```
 
 **Values are stored as filed, never converted.** A USD reporter's rows are in USD. The
-rate is kept so an analyst can convert at read time; converting at write time would break
-the `value = raw_text × 10^raw_scale` invariant that lets any figure be traced back to the
-filing, and would apply a single reporting-date rate to duration facts that need an average.
-No USD filing has been examined yet, so this path is untested.
+rate is kept so an analyst can convert at read time; converting at write time is not even
+expressible — `value` is derived from the three `raw_*` columns at extraction time
+(section 5) — and it would apply a single reporting-date rate to duration facts that need
+an average. No USD filing has been examined yet, so this path is untested.
 
 **`quarter` 4 means the annual filing.** IDX publishes Kuartal I, II, III and Tahunan —
 there is no Kuartal IV. `(fiscal_year, quarter)` sorts correctly, which `'FY'` and `'TW1'`
 as text do not. What separates an annual filing from a quarterly one is `audit_status`.
 
-**No `period_start` / `period_end`.** They would be exact duplicates of the dates already
-on the `CurrentYearDuration` and `CurrentYearInstant` contexts. Read them from `context`.
+**No `period_start` / `period_end`.** Rule 3 keeps only the current period, so a filing has
+exactly one duration and one instant and there is no second period left to tell apart.
+`(fiscal_year, quarter)` names it; `fact.is_instant` says which of the two a row belongs to.
+Note that duration facts are cumulative year-to-date — a Q2 filing reports six months.
 
 **`level_of_rounding` is diagnostic only.** Never use it for arithmetic — scale comes from
 each fact's own `raw_scale`, and one file can mix scales (earnings per share carries
@@ -135,6 +133,11 @@ each fact's own `raw_scale`, and one file can mix scales (earnings per share car
 second row on purpose; `source_sha256` is the only unique key. Re-uploading the same bytes
 hits `ON CONFLICT DO NOTHING` and changes nothing, even if the folder was renamed —
 the hash covers file contents, not the path.
+
+**The upload's filename is not a column.** It is an artifact of how the package reached us
+rather than anything the issuer filed, nothing joins on it, and identity is the hash —
+computed from the contents precisely so a renamed folder cannot disguise a re-upload. The
+run report keeps it, for a human tracing an upload back to a directory.
 
 **All four IDX-IC levels are stored**, because they disagree and the difference decides
 which analysis framework applies:
@@ -161,7 +164,7 @@ CREATE TABLE role (
     role_code   text NOT NULL,
     role_title  text NOT NULL,
     statement   text NOT NULL CHECK (statement IN
-                ('balance_sheet','income_statement','equity','cash_flow','notes')),
+                ('balance_sheet','income_statement','equity','cash_flow','notes','unknown')),
     PRIMARY KEY (filing_id, role_code)
 );
 ```
@@ -188,8 +191,8 @@ else. No sector knowledge, no per-entry-point lookup table.
 | 5 | `cash_flow` |
 | 6 | `notes` |
 
-Digit 1 belongs to the DEI role, which is read into `filing` and emits no facts. Digits
-7–9 have never been observed; an unrecognised digit is recorded as `unknown` with a
+Digit `0` belongs to the DEI role `1000000` — its second character — which is read into
+`filing` and emits no facts. Digits 1 and 7–9 have never been observed; an unrecognised digit is recorded as `unknown` with a
 warning rather than aborting the package.
 
 **`_BD` in the title means a breakdown grid** — property by asset class, deposits by
@@ -212,45 +215,34 @@ Any query that filters to the three primary statements silently loses these.
 
 ---
 
-## 4. `context`
+## 4. Why there is no `context` table, and no `context_ref`
 
-One row per distinct `contextRef`. Holds the period resolution and the breakdown
-coordinates, so neither is repeated on every fact.
-
-```sql
-CREATE TABLE context (
-    filing_id     bigint NOT NULL REFERENCES filing(id) ON DELETE CASCADE,
-    context_ref   text NOT NULL,
-    base          text NOT NULL,
-    period_start  date,
-    period_end    date NOT NULL,
-    is_instant    boolean NOT NULL,
-    members       text[] NOT NULL DEFAULT '{}',
-    PRIMARY KEY (filing_id, context_ref)
-);
-```
-
-Real rows:
+A `contextRef` is a concatenation, not a fact:
 
 ```
-context_ref   CurrentYearDuration
-base          CurrentYearDuration    period 2026-01-01 → 2026-06-30   is_instant false   members {}
-
-context_ref   CurrentYearInstant
-base          CurrentYearInstant     period NULL → 2026-06-30         is_instant true    members {}
-
-context_ref   CurrentYearDuration_4611000_CarryingAmountGrossMember_LandDirectlyOwnedMember
-base          CurrentYearDuration    period 2026-01-01 → 2026-06-30   is_instant false
-members       {CarryingAmountGrossMember, LandDirectlyOwnedMember}
+CurrentYearDuration _ 4611000 _ CarryingAmountGrossMember _ LandDirectlyOwnedMember
+└──── base ───────┘  └─ role ┘ └──────────── members ─────────────────────────────┘
 ```
 
-A `contextRef` decomposes as `<base>_<role_code>_<Member…>`. The role code is dropped —
-it is already on the fact — and the rest becomes `members`.
+All three parts are already columns on the fact:
 
-**`period_start` is NULL exactly when `is_instant` is true.** Balance-sheet positions are
-points in time and have no start.
+| part of the string | column | why the string adds nothing |
+|---|---|---|
+| `<base>` | `is_instant` | rule 3 keeps two bases only, so a boolean is the whole vocabulary |
+| `<role_code>` | `role_code` | the fact's own role, already in its key |
+| `<Member…>` | `members` | lifted out by rule 2, and the only usable query surface |
 
-**Only two bases exist in the store**: `CurrentYearDuration` and `CurrentYearInstant`.
+Measured over all 5,051 kept elements in the seven sampled packages,
+`"_".join([base, role_code] + members)` reproduces the original `contextRef` **exactly, in
+every case**. Nothing is lost by not storing it — it can be printed back for an audit trail
+whenever one is wanted.
+
+**Both bases resolve to the same two dates, and both dates are constant per filing.**
+`CurrentYearDuration` is `CurrentPeriodStartDate → CurrentPeriodEndDate`,
+`CurrentYearInstant` is `NULL → CurrentPeriodEndDate`, and both come from the DEI. A
+`context` table would have stored two dates 123–408 times per filing to hold one fact.
+
+**Only two bases reach the store**: `CurrentYearDuration` and `CurrentYearInstant`.
 Prior-period facts are not stored at all — a prior figure belongs to the filing that
 reported it as current. To compare against FY2025, ingest the FY2025 filing.
 
@@ -264,7 +256,12 @@ reported it as current. To compare against FY2025, ingest the FY2025 filing.
 
 **A naive `SUM(value)` over a breakdown double-counts.** Filter to one level, or to
 `members = '{}'` for totals only, which reproduces the store as it behaved before
-breakdowns were ingested.
+breakdowns were ingested. Dropping the table removed a join from every one of those
+queries.
+
+**`members` order is as filed and is never re-sorted.** Two rows that mean the same cell
+therefore compare equal, which is what lets `members` stand in the fact's natural identity
+(section 5). Match on content with `@>`, not on equality, unless you mean the exact cell.
 
 ---
 
@@ -274,19 +271,26 @@ Every reported number.
 
 ```sql
 CREATE TABLE fact (
+    id           bigserial PRIMARY KEY,
     filing_id    bigint NOT NULL,
     role_code    text   NOT NULL,
     concept      text   NOT NULL,
-    context_ref  text   NOT NULL,
+    members      text[] NOT NULL DEFAULT '{}',
+    is_instant   boolean NOT NULL,
     label        text,
     unit         text   NOT NULL,
-    value        numeric NOT NULL,
-    raw_text     text   NOT NULL,
-    raw_scale    int    NOT NULL,
-    PRIMARY KEY (filing_id, role_code, concept, context_ref),
-    FOREIGN KEY (filing_id, role_code)   REFERENCES role(filing_id, role_code)      ON DELETE CASCADE,
-    FOREIGN KEY (filing_id, context_ref) REFERENCES context(filing_id, context_ref) ON DELETE CASCADE
+    raw_text     text     NOT NULL,
+    raw_scale    int      NOT NULL,
+    raw_sign     smallint NOT NULL DEFAULT 1 CHECK (raw_sign IN (1, -1)),
+    value        numeric  NOT NULL CHECK (
+                 value = raw_sign * replace(raw_text, ',', '')::numeric
+                                  * 10::numeric ^ raw_scale),
+
+    FOREIGN KEY (filing_id, role_code) REFERENCES role(filing_id, role_code) ON DELETE CASCADE
 );
+CREATE INDEX fact_role    ON fact (filing_id, role_code);
+CREATE INDEX fact_members ON fact USING gin (members);
+CREATE INDEX fact_concept ON fact (filing_id, concept);
 ```
 
 A plain fact:
@@ -295,11 +299,13 @@ A plain fact:
 role_code    4322000
 concept      InterestIncome
 label        Pendapatan bunga
-context_ref  CurrentYearDuration
+members      {}
+is_instant   false
 unit         IDR
-value        49765390000000
 raw_text     49,765,390
 raw_scale    6
+raw_sign     1
+value        49765390000000     -- computed in Python, CHECKed on insert
 ```
 
 A breakdown cell:
@@ -308,11 +314,13 @@ A breakdown cell:
 role_code    4410000
 concept      BalanceBeforeRestatementAtBeginningOfPeriod
 label        NULL
-context_ref  CurrentYearInstant_4410000_CommonStocksMember
+members      {CommonStocksMember}
+is_instant   true
 unit         IDR
-value        1540938000000
 raw_text     1,540,938
 raw_scale    6
+raw_sign     1
+value        1540938000000      -- computed in Python, CHECKed on insert
 ```
 
 **`label` is the Indonesian label read from the fact's own table row.** It is what makes
@@ -345,14 +353,98 @@ distinct local names across the seven sampled packages are unique without it.
 `IDRPerShares` for per-share figures today, but a USD reporter makes it `USD` — the unit
 belongs to the fact, not to the concept.
 
-**`raw_text` and `raw_scale` are the audit trail.** When a figure ever looks wrong by a
-factor of a thousand, these two answer it without re-downloading the filing.
-`value = raw_text × 10^raw_scale` always holds.
+**`value` is computed in Python, then checked by Postgres.** The three `raw_*` columns are
+the filing as filed; `value` is what the filing means. `read_numeric` does the arithmetic
+during extraction as an exact `Decimal`, the loader sends it like any other column, and the
+column's `CHECK` re-derives the invariant
 
-**The same concept legitimately appears under several roles.** `PropertyPlantAndEquipment`
-sits in both the balance sheet and the PPE note with matching values, which is why
-`role_code` is part of the primary key. When a single value is needed, prefer the row whose
-`statement <> 'notes'`.
+```
+value = raw_sign × raw_text × 10^raw_scale
+```
+
+on the way in. One implementation of the arithmetic, in Python, where the parser can assert
+on the same number the database will hold; the engine still refuses a row whose `value`
+disagrees with its own audit trail, which is what a generated column used to provide.
+
+Storing the product rather than deriving it at read time is deliberate. This store's whole
+job is arithmetic in SQL — `SUM`, `ORDER BY`, ratio, comparison across filings — and
+deriving it in the SELECT instead (`replace(raw_text,',','')::numeric * …`) would repeat the
+expression in every query an agent writes and forbid an index on the result.
+
+The trade against `GENERATED ALWAYS`: the loader can now send a wrong `value`, and only the
+`CHECK` stands between that and the table. Keep the `CHECK`. It costs one expression
+evaluation per insert — the same one the generated column ran — and without it a parser bug
+lands a plausible wrong number beside the raw columns that contradict it.
+
+**`raw_sign` is not decoration.** 210 of the 5,051 facts in the seven sampled packages carry
+`sign="-"` on the element while the element's own text is positive: the filing writes `609`
+and means `−609`. Without this column the invariant above is simply false, and a
+sign-flipped figure is the kind of error that reads as plausible.
+
+**`raw_text` and `raw_scale` are the audit trail.** When a figure ever looks wrong by a
+factor of a thousand, these answer it without re-downloading the filing.
+
+### The key, and why it is a surrogate
+
+**`id bigserial`, not the natural key.** The natural identity of a fact is
+`(filing_id, role_code, concept, members)` — all four parts, verified: dropping `members`
+collapses 5,040 rows to 1,632, dropping `concept` to 701, dropping `role_code` to 4,982.
+That identity is real, but it is 80 bytes wide on average and up to 203, and making it the
+primary key means every index that leads with it carries all of it.
+
+| design | index bytes at 13M facts |
+|---|---|
+| `PRIMARY KEY (filing_id, role_code, concept, members)` | 1.24 GB |
+| `id` + `INDEX (filing_id, role_code)` | **0.82 GB** |
+| `id` + `UNIQUE (filing_id, role_code, concept, members)` | 1.65 GB |
+
+13M is 900 IDX issuers × 4 quarters × 5 years × 720 facts per filing.
+
+**What the surrogate gives up is uniqueness enforcement, and that is a deliberate trade.**
+Four ways a duplicate could reach this table, and what stops each one today:
+
+| how a duplicate arrives | what stops it |
+|---|---|
+| the same package uploaded twice | `filing.source_sha256 UNIQUE` — the second filing is rejected and the loader never reaches `fact` |
+| the parser emits one cell twice | `assert seen[key] == (value, text)` in `extract_facts` |
+| the loader dies mid-run and is retried | one transaction per package — there is no half-written state |
+| a revised filing for a period already held | not a duplicate; accepted as a second `filing` on purpose |
+
+All four are covered without a database constraint, so the constraint would be a second
+line of defence rather than the only one. `ALTER TABLE fact ADD CONSTRAINT … UNIQUE
+(filing_id, role_code, concept, members)` adds it back on any day that changes — and if
+duplicates have already crept in, that statement fails and names them, which is itself the
+audit. Add it the moment a second ingest path exists.
+
+**UUID, not bigserial, would be the wrong surrogate.** It is 16 bytes instead of 8 and
+random, so inserts scatter across the whole index instead of appending at the end.
+
+**The foreign key points at `role`, not at `filing`.** Same two columns either way, but
+this version also guarantees `role_code` resolves, so the `JOIN role` that supplies
+`statement` — the main query filter — cannot silently drop rows. `filing_id` still travels
+with it, and deletion cascades `filing → role → fact`. The `fact_role` index the FK wants is
+the same one every query needs.
+
+**`role_code` belongs in that identity even though it separates only 58 of 5,040 rows.**
+55 of those carry the same value under both roles and would collapse harmlessly. The other
+3 do not:
+
+```
+ASII  ShortTermBankLoanAmountInForeignCurrency
+    1693000  notes  118000000000000000
+    1696000  notes  118000000000
+```
+
+The same concept filed at two different scales, a factor of 10⁶ apart. Whichever landed
+second would win, and which one that is depends on insert order.
+
+`is_instant` is **not** part of the identity: an XBRL element is declared `instant` or
+`duration` in the taxonomy and cannot be both, so it is functionally determined by
+`concept`. Confirmed across the seven packages — 5,040 distinct keys with or without it. It
+stays a column because it is the distinction readers most often get wrong.
+
+When a single value is needed for a concept that appears under several roles, prefer the row
+whose `statement <> 'notes'`.
 
 ---
 
@@ -367,16 +459,23 @@ CREATE TABLE disclosure (
     filing_id    bigint NOT NULL,
     role_code    text   NOT NULL,
     concept      text   NOT NULL,
-    context_ref  text   NOT NULL,
+    members      text[] NOT NULL DEFAULT '{}',
+    is_instant   boolean NOT NULL,
     label        text,
     text         text   NOT NULL,
-    UNIQUE (filing_id, role_code, concept, context_ref),
-    FOREIGN KEY (filing_id, role_code)   REFERENCES role(filing_id, role_code)      ON DELETE CASCADE,
-    FOREIGN KEY (filing_id, context_ref) REFERENCES context(filing_id, context_ref) ON DELETE CASCADE
+
+    FOREIGN KEY (filing_id, role_code) REFERENCES role(filing_id, role_code) ON DELETE CASCADE
 );
+CREATE INDEX disclosure_role    ON disclosure (filing_id, role_code);
+CREATE INDEX disclosure_members ON disclosure USING gin (members);
 ```
 
-Two kinds live here, told apart by the context's `members`:
+Same key shape as `fact`, for the same reasons — and here the surrogate has a second job
+waiting for it. When prose is chunked for embedding, `disclosure_chunk` points at `id`
+with one `bigint` column instead of copying four, one of them an array, onto every chunk of
+every paragraph. That is the case where a wide key stops being free.
+
+Two kinds live here, told apart by `members`:
 
 **Prose** (`members = '{}'`) — accounting policy and note text, 200 to 3,000 characters:
 
@@ -395,53 +494,9 @@ into a counterparty a reader recognises. `PartyName`, `CounterpartyName`,
 **A text fact can contain a number.** `AnnualYieldRateofRupiahLoans` is filed as the string
 `0.0712`, with no unit and no scale. Never do arithmetic on `disclosure.text`.
 
-The surrogate `id` exists because a future `disclosure_chunk` table will point at these
-rows when prose is chunked for embedding. `fact` has no surrogate key because nothing
-references a fact row.
-
----
-
-## 7. Queries an agent will actually write
-
-```sql
--- the income statement of one filing
-SELECT f.concept, f.label, f.value
-FROM fact f JOIN role r USING (filing_id, role_code)
-JOIN context c USING (filing_id, context_ref)
-WHERE f.filing_id = $1 AND r.statement = 'income_statement' AND c.members = '{}';
-
--- find a concept without knowing its taxonomy name
-SELECT DISTINCT concept, label FROM fact
-WHERE filing_id = $1 AND label ILIKE '%' || $2 || '%';
-
--- coverage: which periods are held for a ticker
-SELECT fiscal_year, quarter, audit_status FROM filing
-WHERE ticker = $1 ORDER BY fiscal_year DESC, quarter DESC;
-
--- the latest filing per issuer, as a view
-CREATE VIEW issuer AS
-SELECT DISTINCT ON (ticker)
-       ticker, entity_name, entry_point, entity_main_industry,
-       sector, subsector, industry, subindustry, controlling_shareholder,
-       fiscal_year, quarter
-FROM filing
-ORDER BY ticker, fiscal_year DESC, quarter DESC, ingested_at DESC;
-
--- one row of a breakdown grid: columns are concepts, rows are member sets
-SELECT f.concept, f.value
-FROM fact f JOIN context c USING (filing_id, context_ref)
-WHERE f.filing_id = $1 AND f.role_code = '4611000'
-  AND c.members @> ARRAY['LandDirectlyOwnedMember','CarryingAmountGrossMember'];
-```
-
-There is **no `issuer` table**, only that view. In the current data `ticker → entity_name`
-happens to hold, but that is an artefact of one filing per issuer, not a constraint:
-companies rename — the DEI even carries a field for explaining a name change — and sectors
-get reclassified. Storing the name on a mutable issuer row would make a FY2024 report cite
-a 2026 name. The filing keeps the name as filed, which is what equity research must cite.
-
-A real `issuer` table earns its place only when there is data no filing contains: listing
-date, shares outstanding, price.
+**The same uniqueness caveat as `fact` applies here**, and the same remedy: nothing in the
+database stops two identical disclosure rows, because nothing upstream produces them. Add
+`UNIQUE (filing_id, role_code, concept, members)` the day a second ingest path exists.
 
 ---
 
