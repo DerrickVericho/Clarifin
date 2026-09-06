@@ -288,9 +288,6 @@ CREATE TABLE fact (
 
     FOREIGN KEY (filing_id, role_code) REFERENCES role(filing_id, role_code) ON DELETE CASCADE
 );
-CREATE INDEX fact_role    ON fact (filing_id, role_code);
-CREATE INDEX fact_members ON fact USING gin (members);
-CREATE INDEX fact_concept ON fact (filing_id, concept);
 ```
 
 A plain fact:
@@ -466,8 +463,6 @@ CREATE TABLE disclosure (
 
     FOREIGN KEY (filing_id, role_code) REFERENCES role(filing_id, role_code) ON DELETE CASCADE
 );
-CREATE INDEX disclosure_role    ON disclosure (filing_id, role_code);
-CREATE INDEX disclosure_members ON disclosure USING gin (members);
 ```
 
 Same key shape as `fact`, for the same reasons — and here the surrogate has a second job
@@ -500,7 +495,7 @@ database stops two identical disclosure rows, because nothing upstream produces 
 
 ---
 
-## 8. What is not in here
+## 7. What is not in here
 
 Stated so the boundary is a decision rather than a gap.
 
