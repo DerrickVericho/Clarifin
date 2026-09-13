@@ -7,7 +7,7 @@ every rule is stated as MUST / MUST NOT. Facts about the taxonomy itself live in
 [TAXONOMY.md](TAXONOMY.md); the tables the output lands in live in [SCHEMA.md](SCHEMA.md) and
 [`db/schema.sql`](../db/schema.sql). Neither is repeated here.
 
-The reference implementation is [`src/notebook/extract_bbca.ipynb`](../src/notebook/extract_bbca.ipynb).
+The reference implementation is [`notebook/extract_bbca.ipynb`](../notebook/extract_bbca.ipynb).
 Every count in this document was measured by running that notebook's functions over all seven
 sampled packages, not estimated.
 
