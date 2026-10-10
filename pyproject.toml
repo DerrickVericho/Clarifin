@@ -6,12 +6,16 @@ readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
     "collection>=0.1.6",
+    "fastapi>=0.116.0",
     "lxml>=6.1.2",
     "pandas>=3.0.5",
+    "asyncpg>=0.30.0",
+    "uvicorn[standard]>=0.35.0",
 ]
 
 [dependency-groups]
 dev = [
+    "asyncpg-stubs>=0.32.0",
     "lxml-stubs>=0.5.1",
     "mypy>=2.3.1",
     "pytest>=9.1.1",

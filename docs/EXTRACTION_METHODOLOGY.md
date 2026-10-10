@@ -247,7 +247,8 @@ Every DEI date is tagged `format="ixt:datelongus"` and parses with `%B %d, %Y`.
 ### Step 4 — Establish the entry point
 
 The first character of every `role_code` other than `1000000`, which must agree across the
-package. Cross-check against `EntityMainIndustry` (TAXONOMY.md #2).
+package. The role codes are the only source of `entry_point`. `EntityMainIndustry` is stored as
+read (`filing.entity_main_industry`) and is not compared against the digit.
 
 MUST NOT derive it from `Sector` or `Subsector`. Those describe the business, not the statement
 layout, and because the same subsector maps to more than one entry point, no lookup table can be
@@ -583,7 +584,6 @@ do arrive look complete.
 |---|---|
 | `1000000.html` missing | **Abort the package** |
 | Role codes disagree on the first digit | **Abort**, report the digits found |
-| Entry point disagrees with `EntityMainIndustry` | **Abort**, report both |
 | Entry point is `7`, or any unverified value | **Abort** with "entry point not verified" |
 | Two facts share `(role_code, concept, members)` with different values | **Abort** — the assert in #5 step 8 |
 | One `role_code` carries two titles or two statements | **Abort** — the assert in #8 |
