@@ -89,7 +89,7 @@ errors, and refactoring that keeps behaviour unchanged.
 - Changing a contract: HTTP API, filing identity hash, expected regression digests
 - Code and docs disagree
 - Irreversible or outward-facing actions: `docker compose down -v`, dropping or truncating
-  data, `git push`
+  data, `git push`, `git commit`
 
 **Never:** commit secrets, edit `data-sample/`, or weaken a database constraint to make
 code pass.
