@@ -291,6 +291,10 @@ seven packages but `xsi:nil` in six — only an issuer that actually applies a r
 different directory name still hashes the same and is recognised as already ingested. This is
 the `UNIQUE` column that makes a re-upload hit `ON CONFLICT DO NOTHING`.
 
+The HTTP archive boundary validates and unpacks the ZIP first. ZIP container bytes,
+compression settings and an optional wrapper directory are not hashed. Identity is
+computed from the flat package's sorted filenames and contents, before XML parsing.
+
 ---
 
 ## 5. Extraction 2 of 2 — `extract_facts(pkg, contexts)`
@@ -416,9 +420,10 @@ predicate and every assertion.
 On `(role_code, concept, members)` — the natural identity of a fact row. A rollforward tags the
 same number twice, once as *saldo awal* and once as *saldo akhir*.
 
-The collapse MUST assert the two values are equal before discarding one. They were identical in
+The collapse MUST verify the two values are equal before discarding one. Production raises
+`ConflictingFactError` on disagreement, including under `python -O`. They were identical in
 all seven samples (11 collapses in total), so it is lossless — and since the table carries no
-`UNIQUE` constraint (SCHEMA.md #5), that assert is the only thing standing between a parser bug
+`UNIQUE` constraint (SCHEMA.md #5), that validation is the only thing standing between a parser bug
 and a silently doubled total.
 
 ### Step 9 — Isolate parse failures
@@ -437,7 +442,10 @@ filing.update({k: stats[k] for k in FILING_COUNTERS})   # FILING_COUNTERS == ("w
 return filing, facts, stats
 ```
 
-Package directory in, one `filing` dict and one `list[dict]` of facts out. The merge is where
+The notebook returns one `filing` dict and one `list[dict]` of facts. Production code in
+`src/extraction/parser/` uses typed dataclasses (`ExtractedPackage`, `Filing`, `Fact`,
+`Numeric`, `Period`, `Statistics`) for the same data. `Fact.numeric` holds the numeric
+audit trail or is absent for prose; members retain their filed order. The merge is where
 the two halves meet: `warnings` from the fact loop becomes a column on the filing row, and
 **nothing else does**.
 
@@ -456,7 +464,8 @@ signature is already the one the ingest path wants.
 
 ## 7. Output records
 
-Both halves come out as plain dicts keyed by the column names in SCHEMA.md. Nothing here is a
+The notebook's plain dicts describe the fields below; production dataclasses carry the
+same information and shaping produces explicit column-ordered parameter tuples. Nothing here is a
 "header" — `filing` is a row in a table, exactly like a fact is.
 
 ### The fact dict
@@ -524,11 +533,15 @@ the contract with `db/schema.sql`. Keeping them explicit means the INSERT column
 once, and a column added to the table without being added here fails loudly rather than silently
 going NULL. Row **key order**, not just the key set, is asserted: a loader building positional
 parameters from `tuple(row.values())` would otherwise pair every value with the wrong column.
+Production `to_filing_row` and `shape_children` emit positional tuples in these orders;
+regression tests verify the filing dataclass field order and database integration verifies
+the child rows against the authoritative schema.
 
 **`role` has to be collapsed.** `role_title` runs ~120 characters and rides on every fact — 1,517
 copies for BBCA alone. The `role` table exists precisely so it is stored 5–35 times per filing
 instead. Verified across the seven packages: `role_code` determines both `role_title` and
-`statement`, so the collapse cannot lose anything; the assert keeps it that way.
+`statement`, so the collapse cannot lose anything; production raises `RoleIdentityError`
+on disagreement.
 
 **`facts` is one list but two tables.** `fact` and `disclosure` share no columns beyond the
 identity: prose has no unit, no scale and no value. Splitting on `text is None` is what lets
@@ -564,14 +577,14 @@ COMMIT
 plausible.
 
 Two loader notes:
-- `warnings` is shaped as a JSON *string*. Postgres will not implicitly cast text to jsonb on
-  assignment, so the INSERT must say `%s::jsonb` or hand the list to psycopg's `Json` wrapper.
-- `members` stays a Python list; psycopg adapts that to `text[]` with no help. MUST NOT be
+- `warnings` is shaped as a JSON *string*. asyncpg encodes this using the inferred jsonb
+  parameter type. SQL parameters use `$1`, `$2`, and so on.
+- `members` stays a Python list; asyncpg adapts that to `text[]` with no help. MUST NOT be
   stringified.
 
 MUST NOT put pandas in the ingest path. It infers `str` for the text column and turns `None`
 into `nan`, which lands in Postgres as the string `'nan'` rather than NULL. `facts` is already
-`list[dict]` — the shape `executemany` wants.
+`list[dict]` in the notebook; production emits typed records and positional tuples for asyncpg.
 
 ---
 
@@ -585,13 +598,22 @@ do arrive look complete.
 | `1000000.html` missing | **Abort the package** |
 | Role codes disagree on the first digit | **Abort**, report the digits found |
 | Entry point is `7`, or any unverified value | **Abort** with "entry point not verified" |
-| Two facts share `(role_code, concept, members)` with different values | **Abort** — the assert in #5 step 8 |
-| One `role_code` carries two titles or two statements | **Abort** — the assert in #8 |
+| Two facts share `(role_code, concept, members)` with different values | **Abort** — `ConflictingFactError` in #5 step 8 |
+| One `role_code` carries two titles or two statements | **Abort** — `RoleIdentityError` in #8 |
 | Unknown statement digit | Warn, set `statement = 'unknown'`, keep the facts |
 | `contextRef` cannot be resolved | Drop that fact, warn with role and contextRef |
 | A role file fails to parse | Continue with the others, warn |
 | Fewer than ~70 plain facts emitted | Complete the run, then warn — likely a filter or parse problem |
 | Currency is not IDR | Continue, but flag the filing — this case is unsampled |
+| Required DEI metadata/dates or submission period missing or invalid | **Abort** with a filing-validation error |
+| Surviving numeric content, unit or scale invalid; non-finite number; absolute scale above 1,000 | **Abort** with a filing-validation error |
+| A surviving fact has neither or both numeric and prose content | **Abort** before persistence |
+| A surviving role has no title | **Abort** before persistence; the authoritative role column is NOT NULL |
+| DEI XML empty, unrecoverable or contains a DTD | **Abort**; external entities are never resolved |
+| Other role XML empty, unrecoverable or contains a DTD | Warn and skip that role, following per-role isolation |
+| Invalid or unsafe ZIP, missing DEI, ambiguous layout | **Reject** before XML parsing; see [API.md](API.md) |
+| Upload or extracted-resource limit exceeded | **Reject** with HTTP 413; see [API.md](API.md) |
+| Database or row-insert failure | Roll back the entire package and return no success |
 
 Warnings are the only counter that reaches the database: `filing.warnings jsonb`, empty in all
 seven sampled packages.
@@ -604,7 +626,7 @@ They answer different questions and only one of them reaches the database.
 
 | | hashes | answers | stored |
 |---|---|---|---|
-| `source_sha256` | the **input** bytes, before parsing | *has this upload already been ingested?* | yes — `filing.source_sha256 UNIQUE` |
+| `source_sha256` | sorted package filenames and their **input** bytes, before XML parsing | *has this upload already been ingested?* | yes — `filing.source_sha256 UNIQUE` |
 | `digest(facts)` | the **output** rows | *does my parser still behave the same?* | no |
 
 You need both. The input hash cannot tell you the parser started producing different facts from

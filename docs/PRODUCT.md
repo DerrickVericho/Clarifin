@@ -32,6 +32,10 @@ provenance. Governed end to end by [EXTRACTION_METHODOLOGY.md](EXTRACTION_METHOD
 **What the user gets back.** A confirmation naming the issuer, the period, and how many facts
 were stored — plus any warnings raised during the run.
 
+The implemented interface is synchronous `POST /filings`, accepting one ZIP via
+multipart field `file`. It returns 201 for a committed filing or 200 for an existing
+duplicate. See [API.md](API.md) for request/response fields, limits and failure codes.
+
 **Behaviour that matters to the user:**
 
 - Uploading the same file twice changes nothing. Identity is the file's hash.

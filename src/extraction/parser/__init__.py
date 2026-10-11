@@ -1,0 +1,1 @@
+"""Deterministic IDX filing extraction."""
