@@ -26,6 +26,7 @@ dev = [
 [tool.mypy]
 strict = true
 disallow_any_explicit = true
+explicit_package_bases = true
 mypy_path = "src"
 plugins = ["pydantic.mypy"]
 
