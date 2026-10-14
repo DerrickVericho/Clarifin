@@ -61,10 +61,10 @@ An altered filing for the same issuer and period is accepted as another parent. 
 Ingestion exceptions use this shape:
 
 ```json
-{"error": {"code": "MISSING_DEI", "message": "Package does not contain 1000000.html"}}
+{"error": {"status_code": 400, "code": "MISSING_DEI", "message": "Package does not contain 1000000.html"}}
 ```
 
-Public failures inherit `shared.errors.HTTPError`. Each exception class owns its HTTP status, machine-readable code and safe default message; callers can supply a public detail when needed. All extraction-specific exceptions, including the upload-form error, live in `extraction.errors`. The application registers one shared handler from `shared.exception_handlers`, which also owns the `ExceptionResponse` and `ExceptionDetail` OpenAPI models and the JSON serializer. The JSON field remains `error`; existing status codes and machine-readable codes, including `INVALID_ARCHIVE`, are unchanged.
+All custom application failures, including upload-form and parser failures, inherit `shared.exceptions.errors.AppException`. A class owns a machine-readable code and safe default message, but no HTTP status. `extraction.errors` maps the feature's error classes to HTTP statuses; subclasses inherit a parent's mapping unless overridden. The one configuration call in `main.py` installs handlers for application errors, FastAPI/Starlette HTTP errors, request validation, and unexpected exceptions. The response model and serializer live in `shared.exceptions.exception_handlers`. Each error body includes `status_code` matching the HTTP response status. Existing Extraction status codes and machine-readable codes, including `INVALID_ARCHIVE`, are unchanged.
 
 | Status | Code | Meaning |
 |---|---|---|
@@ -76,7 +76,7 @@ Public failures inherit `shared.errors.HTTPError`. Each exception class owns its
 | 503 | `SERVICE_UNAVAILABLE` | Connection, timeout or temporary-storage failure |
 | 500 | `INGEST_FAILED` | Unexpected failure or rejected DB insert; no partial package committed |
 
-Missing/incorrect `file` fields use FastAPI's standard 422 request-validation response (`detail`). Malformed multipart syntax uses FastAPI's standard 400 response. Internal exception details are logged, never returned to clients.
+Missing/incorrect `file` fields return 422 with `REQUEST_VALIDATION_ERROR` and safe field details, for example `{"error":{"status_code":422,"code":"REQUEST_VALIDATION_ERROR","message":"Request validation failed","details":[{"field":"body.file","message":"Field required"}]}}`. The supplied value is never echoed. Malformed multipart syntax and other HTTP errors use the same `error` envelope, with code `HTTP_<status>`; 404 and 405 follow this rule. Unexpected failures and unmapped application errors return 500 `INTERNAL_ERROR` with a generic message. Mapped application errors with status 500 or higher return their class's safe default message, never a caller-supplied detail. Internal exception details are logged, never returned to clients. `/health/db` keeps its readiness response because it returns a status rather than raising an exception.
 
 ## Limits
 
@@ -95,30 +95,27 @@ Bulk uploads and background jobs are outside this endpoint's contract.
 
 ## Implementation responsibilities
 
-The upload flow is request middleware → router → service → validation/parser → persistence → repository → PostgreSQL. The router delegates multipart validation to `request_validation.py` and translates infrastructure or unexpected failures into safe extraction error classes. The registered shared handler serializes all `HTTPError` subclasses. The body-limit middleware calls the same serializer because it rejects requests before FastAPI can invoke the handler. ZIP and filing validation remain inside the service flow; parsing depends only on the error types, never on FastAPI or SQL.
+The upload flow is request middleware → router → `ExtractionService` → ZIP validation/parser → repository → PostgreSQL. FastAPI injects the service using application database sessions and upload limits. The router calls `ingest_upload` and serializes its result. The service checks that the multipart form has one `file` field, translates infrastructure or unexpected failures into safe Extraction error classes, and closes the upload file. `validation.py` checks the ZIP's paths, layout and resource limits after the multipart request has been accepted. The service also shapes parsed facts and commits the parent and child rows in one transaction. The global application handler resolves statuses using the feature mapping, logs server failures, and serializes the public response. The body-limit middleware calls the same response builder because it rejects requests before FastAPI can invoke a handler. Filing parsing depends only on application error types, never on FastAPI or SQL.
 
 The four database tables have SQLAlchemy mappings in `shared/models/financial_report.py`, including database-generated IDs and timestamps. `role` follows its existing composite primary key `(filing_id, role_code)` and has no `id` column. Typed parser records live in `parser/models.py`, and the stored filing result with child counts lives in `records.py`. The endpoint converts the result to Pydantic models in `schemas.py` for response validation, serialization and OpenAPI. The response boundary converts database JSONB warnings to the API list without making the repository depend on HTTP. `db/schema.sql` remains the authoritative DDL; the ORM mappings do not create or migrate tables.
 
 | File under `src/extraction/` | Purpose and reason for separation |
 |---|---|
 | `middleware.py` | Bound the raw request before multipart parsing can allocate upload storage; this protection runs before the endpoint. |
-| `router.py` | Bind the HTTP request to the ingest service, return its result and close the upload file. |
-| `request_validation.py` | Check that the multipart form contains exactly one file field; request shape belongs at the HTTP boundary. |
-| `shared/exception_handlers.py` | Register one application handler and build the safe exception JSON for the handler and upload middleware. It also owns the public error response models. |
-| `shared/errors.py` | Define the reusable `HTTPError` base for public failures in any feature. |
+| `router.py` | Inject `ExtractionService`, call it once, and serialize the result. |
+| `shared/exceptions/exception_handlers.py` | Configure the three exception layers, request validation, and shared public JSON response models and serializer. |
+| `shared/exceptions/errors.py` | Define the HTTP-independent `AppException` base for custom failures in any feature. |
 | `schemas.py` | Define typed filing success responses, independently of internal parser records. |
 | `validation.py` | Check ZIP paths, layout and resource limits, then extract safely; untrusted files are checked before filing parsing. |
-| `services.py` | Coordinate temporary storage, deduplication and parsing for one upload. |
-| `persistence.py` | Insert the parent and three child row sets in one transaction; rollback stays in one place. |
+| `services.py` | Hold the ingest service, multipart request check, temporary storage, deduplication, child shaping and one transaction. |
 | `repositories.py` | Execute SQLAlchemy async queries against the four mapped tables and return mapped storage models. |
-| `errors.py` | Name extraction rejection causes and declare each distinct public status, code and safe default message. |
+| `errors.py` | Name extraction rejection causes, their safe codes and messages, and map them to HTTP statuses. |
 | `shared/models/financial_report.py` | Map database tables only; HTTP schemas and parser records stay in extraction. |
 | `parser/models.py` | Carry typed parser output and diagnostics before persistence. |
 | `records.py` | Carry shaped child records and the stored ingest result. |
 | `parser/xml.py` | Read XML primitives, contexts, dates and Decimal numbers; low-level XML rules are isolated from package orchestration. |
 | `parser/extract.py` | Read DEI metadata, apply extraction rules to role facts and assemble one parsed package; these steps share a single extraction flow without shared class state. |
 | `parser/hashing.py` | Compute filing identity and regression digests with deterministic input ordering. |
-| `shaping.py` | Convert parsed facts into mapped role, numeric fact and disclosure records without executing SQL. |
 | `__init__.py`, `parser/__init__.py` | Mark Python packages; importing them performs no ingestion work. |
 
 `src/main.py` is the existing composition entry point: it registers the router and middleware and manages application startup/shutdown resources.
