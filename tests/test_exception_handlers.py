@@ -1,0 +1,279 @@
+"""Global HTTP responses for application, framework, and unexpected errors."""
+
+import asyncio
+import json
+
+import pytest
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from starlette.exceptions import HTTPException as StarletteHTTPException
+
+from extraction.errors import (
+    EXTRACTION_ERROR_STATUSES,
+    EntryPointException,
+    FilingValidationException,
+    IngestFailedException,
+    IngestUnavailableException,
+    InvalidUploadRequestException,
+    MissingDEIException,
+    PackageException,
+    UploadLimitException,
+    ValidationException,
+)
+from extraction.router import router
+from extraction.validation import UploadLimits
+from main import app as production_app
+from shared.exceptions.errors import AppException
+from shared.exceptions.exception_handlers import (
+    configure_exception_handlers,
+    handle_app_exception,
+    handle_http_exception,
+    handle_unexpected_exception,
+    handle_validation_exception,
+)
+from tests.test_ingest import request, upload
+
+
+@pytest.mark.parametrize(
+    "failure,status,code",
+    [
+        (InvalidUploadRequestException("extra field"), 400, "INVALID_REQUEST"),
+        (UploadLimitException("too large"), 413, "UPLOAD_LIMIT_EXCEEDED"),
+        (MissingDEIException("missing metadata"), 400, "MISSING_DEI"),
+        (ValidationException("unsafe path"), 400, "INVALID_ARCHIVE"),
+        (FilingValidationException("invalid date"), 422, "INVALID_FILING"),
+        (EntryPointException("invalid entry point"), 422, "INVALID_FILING"),
+        (PackageException("invalid package"), 422, "INVALID_FILING"),
+        (IngestUnavailableException(), 503, "SERVICE_UNAVAILABLE"),
+        (IngestFailedException(), 500, "INGEST_FAILED"),
+    ],
+)
+def test_extraction_errors_have_app_base_and_http_mapping(
+    failure: AppException, status: int, code: str
+) -> None:
+    assert isinstance(failure, AppException)
+    app = FastAPI()
+    configure_exception_handlers(app, error_statuses=EXTRACTION_ERROR_STATUSES)
+    response = asyncio.run(
+        handle_app_exception(Request({"type": "http", "app": app}), failure)
+    )
+    assert response.status_code == status
+    assert json.loads(bytes(response.body)) == {
+        "error": {
+            "status_code": status,
+            "code": code,
+            "message": failure.default_message if status >= 500 else str(failure),
+        }
+    }
+
+
+def test_registered_handler_accepts_another_domain_error() -> None:
+    class OtherDomainError(AppException):
+        code = "OTHER_CONFLICT"
+        default_message = "Another domain rejected this request"
+
+    app = FastAPI()
+    configure_exception_handlers(
+        app, error_statuses={**EXTRACTION_ERROR_STATUSES, OtherDomainError: 409}
+    )
+
+    @app.get("/other")
+    async def fail() -> None:
+        """Raise a typed error from another domain."""
+        raise OtherDomainError()
+
+    result = asyncio.run(
+        request(app, b"", content_type="", method="GET", path="/other")
+    )
+    assert result.status == 409
+    assert json.loads(result.body) == {
+        "error": {
+            "status_code": 409,
+            "code": "OTHER_CONFLICT",
+            "message": "Another domain rejected this request",
+        }
+    }
+
+
+def test_unmapped_app_error_is_safe_500(caplog: pytest.LogCaptureFixture) -> None:
+    class UnmappedError(AppException):
+        code = "UNMAPPED"
+        default_message = "private failure"
+
+    app = FastAPI()
+    configure_exception_handlers(app, error_statuses=EXTRACTION_ERROR_STATUSES)
+
+    @app.get("/unmapped")
+    async def fail() -> None:
+        """Raise an error without a transport mapping."""
+        raise UnmappedError()
+
+    result = asyncio.run(
+        request(app, b"", content_type="", method="GET", path="/unmapped")
+    )
+    assert result.status == 500
+    assert json.loads(result.body) == {
+        "error": {
+            "status_code": 500,
+            "code": "INTERNAL_ERROR",
+            "message": "Internal server error",
+        }
+    }
+    assert "UnmappedError" in caplog.text
+    assert b"private failure" not in result.body
+
+
+def test_mapped_server_app_error_uses_safe_default_message() -> None:
+    app = FastAPI()
+    configure_exception_handlers(app, error_statuses=EXTRACTION_ERROR_STATUSES)
+    response = asyncio.run(
+        handle_app_exception(
+            Request({"type": "http", "app": app}),
+            IngestFailedException("password=secret"),
+        )
+    )
+    assert response.status_code == 500
+    assert json.loads(bytes(response.body)) == {
+        "error": {
+            "status_code": 500,
+            "code": "INGEST_FAILED",
+            "message": "Filing ingestion failed; no partial filing was committed",
+        }
+    }
+
+
+def test_production_app_registers_all_global_handlers() -> None:
+    assert production_app.exception_handlers[AppException] is handle_app_exception
+    assert (
+        production_app.exception_handlers[StarletteHTTPException]
+        is handle_http_exception
+    )
+    assert (
+        production_app.exception_handlers[RequestValidationError]
+        is handle_validation_exception
+    )
+    assert production_app.exception_handlers[Exception] is handle_unexpected_exception
+
+
+def test_framework_http_errors_have_shared_shape_and_preserve_headers() -> None:
+    app = FastAPI()
+    configure_exception_handlers(app, error_statuses=EXTRACTION_ERROR_STATUSES)
+
+    not_found = asyncio.run(
+        request(app, b"", content_type="", method="GET", path="/missing")
+    )
+    method_not_allowed = asyncio.run(
+        request(app, b"", content_type="", method="POST", path="/docs")
+    )
+    assert not_found.status == 404
+    assert json.loads(not_found.body)["error"]["code"] == "HTTP_404"
+    assert method_not_allowed.status == 405
+    assert json.loads(method_not_allowed.body)["error"]["code"] == "HTTP_405"
+
+    exception = HTTPException(
+        status_code=401,
+        detail="Authentication required",
+        headers={"WWW-Authenticate": "Bearer"},
+    )
+    response = asyncio.run(handle_http_exception(Request({"type": "http"}), exception))
+    assert response.headers["WWW-Authenticate"] == "Bearer"
+    assert json.loads(bytes(response.body)) == {
+        "error": {
+            "status_code": 401,
+            "code": "HTTP_401",
+            "message": "Authentication required",
+        }
+    }
+
+    internal = asyncio.run(
+        handle_http_exception(
+            Request({"type": "http"}),
+            HTTPException(status_code=500, detail="database password"),
+        )
+    )
+    assert b"password" not in bytes(internal.body)
+
+
+def test_request_validation_uses_shared_shape_without_echoing_input() -> None:
+    app = FastAPI()
+    configure_exception_handlers(app, error_statuses=EXTRACTION_ERROR_STATUSES)
+    app.include_router(router)
+
+    result = asyncio.run(upload(app, b"secret", field="wrong"))
+    body = json.loads(result.body)
+    assert result.status == 422
+    assert body["error"]["status_code"] == 422
+    assert body["error"]["code"] == "REQUEST_VALIDATION_ERROR"
+    assert body["error"]["message"] == "Request validation failed"
+    assert body["error"]["details"] == [
+        {"field": "body.file", "message": "Field required"}
+    ]
+    assert b"secret" not in result.body
+
+
+def test_malformed_multipart_uses_http_error_shape() -> None:
+    app = FastAPI()
+    configure_exception_handlers(app, error_statuses=EXTRACTION_ERROR_STATUSES)
+    app.include_router(router)
+
+    result = asyncio.run(
+        request(
+            app,
+            b"not a multipart body",
+            content_type="multipart/form-data; boundary=missing",
+        )
+    )
+    assert result.status == 400
+    assert json.loads(result.body)["error"]["status_code"] == 400
+    assert json.loads(result.body)["error"]["code"] == "HTTP_400"
+
+
+def test_unexpected_exception_response_is_safe(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    app = FastAPI()
+    configure_exception_handlers(app, error_statuses=EXTRACTION_ERROR_STATUSES)
+
+    @app.get("/broken")
+    async def fail() -> None:
+        """Raise an unclassified request failure."""
+        raise RuntimeError("password=secret")
+
+    result = asyncio.run(
+        request(
+            app,
+            b"",
+            content_type="",
+            method="GET",
+            path="/broken",
+            raise_server_exceptions=False,
+        )
+    )
+    assert result.status == 500
+    assert json.loads(result.body) == {
+        "error": {
+            "status_code": 500,
+            "code": "INTERNAL_ERROR",
+            "message": "Internal server error",
+        }
+    }
+    assert "password=secret" in caplog.text
+    assert b"secret" not in result.body
+
+
+def test_upload_infrastructure_failure_uses_global_handler() -> None:
+    app = FastAPI()
+    app.state.db_sessions = None
+    app.state.upload_limits = UploadLimits()
+    configure_exception_handlers(app, error_statuses=EXTRACTION_ERROR_STATUSES)
+    app.include_router(router)
+
+    result = asyncio.run(upload(app, b"unread package"))
+    assert result.status == 503
+    assert json.loads(result.body) == {
+        "error": {
+            "status_code": 503,
+            "code": "SERVICE_UNAVAILABLE",
+            "message": "Filing ingestion is temporarily unavailable",
+        }
+    }

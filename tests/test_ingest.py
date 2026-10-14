@@ -11,47 +11,61 @@ from decimal import Decimal
 from io import BytesIO
 from pathlib import Path
 from threading import Event
-from typing import BinaryIO
+from typing import BinaryIO, cast
 from zipfile import ZIP_DEFLATED, ZipFile
 
 import asyncpg
 import pytest
 from fastapi import FastAPI
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from starlette.types import Message, Scope
 
 from extraction import repositories
-from extraction.archive import UploadLimits
-from extraction.archive import extract_archive as real_extract_archive
+from extraction.errors import EXTRACTION_ERROR_STATUSES
+from extraction.middleware import UploadBodyLimitMiddleware
+from extraction.parser.extract import extract_package
 from extraction.parser.models import ExtractedPackage
-from extraction.parser.package import extract_package
-from extraction.router import UploadBodyLimitMiddleware, router
+from extraction.router import router
 from extraction.schemas import IngestResult
-from extraction.services import ingest_package, persist_package
-from shared.config.db import DatabaseSettings, create_connection_pool
+from extraction.services import ExtractionService
+from extraction.validation import UploadLimits
+from extraction.validation import validate_and_extract as real_validate_and_extract
+from shared.config.db import DatabaseSettings, create_database_engine
+from shared.exceptions.exception_handlers import configure_exception_handlers
+from shared.models.financial_report import Filing as StoredFilingRecord
 
 ROOT = Path(__file__).resolve().parents[1]
 
 
 @asynccontextmanager
-async def database() -> AsyncIterator[asyncpg.Pool]:
+async def database() -> AsyncIterator[AsyncEngine]:
     """Provide session-local tables in real Postgres without touching application data.
 
     Yields:
-        Pool with one connection and temporary copies of the authoritative tables.
+        Engine with one connection and temporary copies of the authoritative tables.
     """
     settings = replace(DatabaseSettings.from_environment(), min_size=0, max_size=1)
-    pool = await create_connection_pool(settings)
+    engine = await create_database_engine(settings)
     try:
-        async with pool.acquire() as connection:
+        async with raw_connection(engine) as connection:
             # Temporary tables shadow public tables and vanish when this session closes.
             await connection.execute(
                 (ROOT / "db/schema.sql")
                 .read_text()
                 .replace("CREATE TABLE", "CREATE TEMP TABLE")
             )
-        yield pool
+        yield engine
     finally:
-        await pool.close()
+        await engine.dispose()
+
+
+@asynccontextmanager
+async def raw_connection(engine: AsyncEngine) -> AsyncIterator[asyncpg.Connection]:
+    """Expose the pooled asyncpg connection for direct database assertions."""
+    async with engine.connect() as connection:
+        pooled = await connection.get_raw_connection()
+        yield cast(asyncpg.Connection, pooled.driver_connection)
 
 
 def package_zip(
@@ -92,6 +106,7 @@ async def request(
     content_type: str,
     method: str = "POST",
     path: str = "/filings",
+    raise_server_exceptions: bool = True,
 ) -> HTTPResult:
     """Send real ASGI messages through the application and collect its response.
 
@@ -149,7 +164,11 @@ async def request(
         elif message["type"] == "http.response.body":
             output.extend(message.get("body", b""))
 
-    await app(scope, receive, send)
+    try:
+        await app(scope, receive, send)
+    except Exception:
+        if raise_server_exceptions or status != 500:
+            raise
     return HTTPResult(status, bytes(output))
 
 
@@ -173,21 +192,27 @@ async def upload(app: FastAPI, archive: bytes, *, field: str = "file") -> HTTPRe
     )
 
 
-def application(pool: asyncpg.Pool, limits: UploadLimits | None = None) -> FastAPI:
+def application(engine: AsyncEngine, limits: UploadLimits | None = None) -> FastAPI:
     """Build the production upload boundary with real database state.
 
     Args:
-        pool: PostgreSQL pool with isolated temporary tables.
+        engine: PostgreSQL engine with isolated temporary tables.
         limits: Test upload ceilings.
     Returns:
         Application using the production router and body limiter.
     """
     app = FastAPI()
-    app.state.db_pool = pool
+    app.state.db_sessions = sessions(engine)
     app.state.upload_limits = limits or UploadLimits()
+    configure_exception_handlers(app, error_statuses=EXTRACTION_ERROR_STATUSES)
     app.add_middleware(UploadBodyLimitMiddleware)
     app.include_router(router)
     return app
+
+
+def sessions(engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
+    """Create a session factory bound to the isolated test engine."""
+    return async_sessionmaker(engine, expire_on_commit=False)
 
 
 def test_api_insert_duplicate_revision_and_concurrent_duplicate() -> None:
@@ -226,7 +251,7 @@ def test_api_insert_duplicate_revision_and_concurrent_duplicate() -> None:
                 )
                 == 1
             )
-            async with pool.acquire() as connection:
+            async with raw_connection(pool) as connection:
                 assert await connection.fetchval("SELECT count(*) FROM filing") == 3
                 assert (
                     await connection.fetchval(
@@ -244,10 +269,12 @@ def test_api_insert_duplicate_revision_and_concurrent_duplicate() -> None:
                     "SELECT value FROM fact WHERE filing_id=$1 AND concept='InterestIncome'",
                     revised.filing_id,
                 ) == Decimal(49765391000000)
-                existing = await repositories.find_filing(
-                    connection, first.source_sha256
-                )
+            async with sessions(pool)() as session:
+                existing = await repositories.find_filing(session, first.source_sha256)
                 assert existing is not None and existing.status == "duplicate"
+                assert isinstance(existing.filing, StoredFilingRecord)
+                assert existing.filing.id == first.filing_id
+                assert existing.filing.source_sha256 == first.source_sha256
 
     asyncio.run(scenario())
 
@@ -269,9 +296,9 @@ def test_all_samples_persist_against_schema(
 ) -> None:
     async def scenario() -> None:
         async with database() as pool:
-            result = await ingest_package(
-                pool, BytesIO(package_zip(ticker)), UploadLimits()
-            )
+            result = await ExtractionService(
+                sessions(pool), UploadLimits()
+            ).ingest_package(BytesIO(package_zip(ticker)))
             assert result.status == "ingested"
             assert result.stored.numeric_facts == numeric
             assert result.stored.disclosures == text
@@ -300,21 +327,24 @@ def test_constraint_failure_rolls_back_all_four_tables(broken_table: str) -> Non
             facts[index] = replace(facts[index], text="invalid\x00text")
         broken = replace(original, facts=tuple(facts))
         async with database() as pool:
-            with pytest.raises((asyncpg.PostgresError, asyncpg.DataError)):
-                await persist_package(pool, broken)
-            async with pool.acquire() as connection:
+            with pytest.raises(DBAPIError):
+                await ExtractionService(sessions(pool), UploadLimits()).persist_package(
+                    broken
+                )
+            async with raw_connection(pool) as connection:
                 for table in ("filing", "role", "fact", "disclosure"):
                     assert (
                         await connection.fetchval(f"SELECT count(*) FROM {table}") == 0
                     )
-            result = await persist_package(pool, original)
+            service = ExtractionService(sessions(pool), UploadLimits())
+            result = await service.persist_package(original)
             assert result.status == "ingested"
-            assert (await persist_package(pool, original)).status == "duplicate"
+            assert (await service.persist_package(original)).status == "duplicate"
 
     asyncio.run(scenario())
 
 
-def test_api_errors_limits_warnings_and_cleanup(
+def test_api_exceptions_limits_warnings_and_cleanup(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     import tempfile
@@ -329,6 +359,15 @@ def test_api_errors_limits_warnings_and_cleanup(
             assert json.loads(invalid.body)["error"]["code"] == "INVALID_ARCHIVE"
             missing = await upload(app, package_zip(), field="wrong")
             assert missing.status == 422
+            multiple = await request(
+                app,
+                b'--boundary\r\nContent-Disposition: form-data; name="file"; filename="inlineXBRL.zip"\r\nContent-Type: application/zip\r\n\r\n'
+                + package_zip()
+                + b'\r\n--boundary\r\nContent-Disposition: form-data; name="extra"\r\n\r\nvalue\r\n--boundary--\r\n',
+                content_type="multipart/form-data; boundary=boundary",
+            )
+            assert multiple.status == 400
+            assert json.loads(multiple.body)["error"]["code"] == "INVALID_REQUEST"
             stream = BytesIO()
             with ZipFile(stream, "w") as archive:
                 archive.writestr("1210000.html", "empty")
@@ -346,23 +385,35 @@ def test_api_errors_limits_warnings_and_cleanup(
             assert rejected.status == 422
             assert json.loads(rejected.body)["error"]["code"] == "INVALID_FILING"
             small = application(pool, UploadLimits(compressed_bytes=10))
-            assert (await upload(small, package_zip())).status == 413
+            limited_zip = await upload(small, package_zip())
+            assert limited_zip.status == 413
             assert (
-                await request(
-                    small, b"x" * (65536 + 11), content_type="application/zip"
-                )
-            ).status == 413
+                json.loads(limited_zip.body)["error"]["code"] == "UPLOAD_LIMIT_EXCEEDED"
+            )
+            oversized_body = await request(
+                small, b"x" * (65536 + 11), content_type="application/zip"
+            )
+            assert oversized_body.status == 413
+            assert (
+                json.loads(oversized_body.body)["error"]["code"]
+                == "UPLOAD_LIMIT_EXCEEDED"
+            )
             original = extract_package(ROOT / "data-sample/BBCAXBRL")
             warning_package = replace(
                 original, filing=replace(original.filing, warnings=("example warning",))
             )
-            assert (await persist_package(pool, warning_package)).warnings == (
-                "example warning",
-            )
             assert (
-                await ingest_package(pool, BytesIO(package_zip()), UploadLimits())
+                await ExtractionService(sessions(pool), UploadLimits()).persist_package(
+                    warning_package
+                )
+            ).warnings == ("example warning",)
+            assert (
+                await ExtractionService(sessions(pool), UploadLimits()).ingest_package(
+                    BytesIO(package_zip())
+                )
             ).warnings == ("example warning",)
             assert not list(tmp_path.glob("clarifin-ingest-*"))
+        app.state.db_sessions = None
         unavailable = await upload(app, package_zip("BFIN"))
         assert unavailable.status == 503
         assert b"password" not in unavailable.body
@@ -371,7 +422,7 @@ def test_api_errors_limits_warnings_and_cleanup(
     asyncio.run(scenario())
 
 
-def test_api_database_constraint_error_is_safe_and_rolls_back(
+def test_api_database_constraint_exception_is_safe_and_rolls_back(
     monkeypatch: pytest.MonkeyPatch, tmp_path: Path
 ) -> None:
     import tempfile
@@ -407,7 +458,7 @@ def test_api_database_constraint_error_is_safe_and_rolls_back(
             assert result.status == 500
             assert json.loads(result.body)["error"]["code"] == "INGEST_FAILED"
             assert b"CHECK" not in result.body
-            async with pool.acquire() as connection:
+            async with raw_connection(pool) as connection:
                 for table in ("filing", "role", "fact", "disclosure"):
                     assert (
                         await connection.fetchval(f"SELECT count(*) FROM {table}") == 0
@@ -427,7 +478,9 @@ def test_cancelled_ingest_waits_for_worker_and_cleans_up(
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
     started, release, finished = Event(), Event(), Event()
 
-    def slow_archive(stream: BinaryIO, destination: Path, limits: UploadLimits) -> Path:
+    def slow_validation(
+        stream: BinaryIO, destination: Path, limits: UploadLimits
+    ) -> Path:
         """Keep archive work in flight while its caller is cancelled.
 
         Args:
@@ -442,16 +495,18 @@ def test_cancelled_ingest_waits_for_worker_and_cleans_up(
         started.set()
         if not release.wait(5):
             raise RuntimeError("Test did not release archive worker")
-        result = real_extract_archive(stream, destination, limits)
+        result = real_validate_and_extract(stream, destination, limits)
         finished.set()
         return result
 
-    monkeypatch.setattr(services, "extract_archive", slow_archive)
+    monkeypatch.setattr(services, "validate_and_extract", slow_validation)
 
     async def scenario() -> None:
         async with database() as pool:
             task = asyncio.create_task(
-                ingest_package(pool, BytesIO(package_zip()), UploadLimits())
+                ExtractionService(sessions(pool), UploadLimits()).ingest_package(
+                    BytesIO(package_zip())
+                )
             )
             try:
                 assert await asyncio.to_thread(started.wait, 5)
@@ -464,7 +519,7 @@ def test_cancelled_ingest_waits_for_worker_and_cleans_up(
                 await task
             assert finished.is_set()
             assert not list(tmp_path.glob("clarifin-ingest-*"))
-            async with pool.acquire() as connection:
+            async with raw_connection(pool) as connection:
                 assert await connection.fetchval("SELECT count(*) FROM filing") == 0
 
     asyncio.run(scenario())

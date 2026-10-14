@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 import pytest
 
 from main import app, lifespan
-from shared.config.db import DatabaseSettings
+from shared.config.db import DatabaseSettings, create_database_engine
 from tests.test_ingest import request
 
 
@@ -23,7 +23,10 @@ def test_application_lifespan_health_and_pool_closure() -> None:
             ).status == 200
             schema = app.openapi()
             assert "/filings" in schema["paths"]
-        assert app.state.db_pool.is_closing()
+            assert "ExceptionResponse" in schema["components"]["schemas"]
+            assert "ExceptionDetail" in schema["components"]["schemas"]
+            assert "ErrorResponse" not in schema["components"]["schemas"]
+        assert app.state.db_engine is None
         assert (
             await request(app, b"", content_type="", method="GET", path="/health/db")
         ).status == 503
@@ -53,3 +56,18 @@ def test_database_environment_validation(monkeypatch: pytest.MonkeyPatch) -> Non
             context.setenv(name, value)
             with pytest.raises(ValueError):
                 DatabaseSettings.from_environment()
+
+
+def test_database_engine_uses_asyncpg_without_connecting() -> None:
+    async def scenario() -> None:
+        engine = await create_database_engine(
+            DatabaseSettings(dsn="postgresql://user:pass@127.0.0.1/db")
+        )
+        try:
+            assert engine.dialect.is_async
+            assert engine.url.drivername == "postgresql+asyncpg"
+            assert engine.pool.size() == 5
+        finally:
+            await engine.dispose()
+
+    asyncio.run(scenario())
