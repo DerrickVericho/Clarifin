@@ -9,7 +9,7 @@ from pathlib import Path
 
 from lxml import etree
 
-from extraction.parser.errors import FilingValidationError
+from extraction.errors import FilingValidationException
 from extraction.parser.models import Numeric, Period
 
 IX = "{http://www.xbrl.org/2008/inlineXBRL}"
@@ -17,16 +17,7 @@ NIL = "{http://www.w3.org/2001/XMLSchema-instance}nil"
 
 
 def parse_xml(path: Path) -> etree._Element:
-    """Read XML without resolving entities or accessing external resources.
-
-    Args:
-        path: Role document to read.
-    Returns:
-        Recovered XML root.
-    Raises:
-        FilingValidationError: The document is empty or contains a DTD.
-        etree.XMLSyntaxError: XML cannot be recovered.
-    """
+    """Read XML without resolving entities or accessing external resources."""
     tree = etree.parse(
         str(path),
         etree.XMLParser(
@@ -39,18 +30,12 @@ def parse_xml(path: Path) -> etree._Element:
     )
     root = tree.getroot()
     if root is None or tree.docinfo.internalDTD is not None:
-        raise FilingValidationError("Empty XML or unsupported DTD")
+        raise FilingValidationException("Empty XML or unsupported DTD")
     return root
 
 
 def element_text(element: etree._Element) -> str:
-    """Collapse whitespace in an element's descendant text.
-
-    Args:
-        element: Tagged element.
-    Returns:
-        Normalized text.
-    """
+    """Collapse whitespace in an element's descendant text."""
     return " ".join(
         "".join(
             text.decode() if isinstance(text, bytes) else text
@@ -60,31 +45,15 @@ def element_text(element: etree._Element) -> str:
 
 
 def concept_name(element: etree._Element) -> str:
-    """Read a concept's local name.
-
-    Args:
-        element: Tagged element.
-    Returns:
-        Concept without its namespace prefix.
-    Raises:
-        FilingValidationError: The name attribute is absent.
-    """
+    """Read a concept's local name."""
     name = element.get("name")
     if not name:
-        raise FilingValidationError("Tagged element has no concept name")
+        raise FilingValidationException("Tagged element has no concept name")
     return name.split(":")[-1]
 
 
 def read_dei(root: etree._Element) -> dict[str, str | None]:
-    """Collect DEI values while preserving nil fields.
-
-    Args:
-        root: DEI XML root.
-    Returns:
-        Concept-to-value lookup.
-    Raises:
-        FilingValidationError: A concept name is absent.
-    """
+    """Collect DEI values while preserving nil fields."""
     return {
         concept_name(el): None if el.get(NIL) == "true" else element_text(el)
         for el in root.iter(IX + "nonNumeric", IX + "nonFraction")
@@ -92,15 +61,7 @@ def read_dei(root: etree._Element) -> dict[str, str | None]:
 
 
 def resolve_contexts(dei: Mapping[str, str | None]) -> dict[str, Period]:
-    """Resolve the seven context names, tolerating absent comparative dates.
-
-    Args:
-        dei: DEI field lookup.
-    Returns:
-        Context-to-period lookup.
-    Raises:
-        FilingValidationError: A reported date is invalid.
-    """
+    """Resolve the seven context names, tolerating absent comparative dates."""
     dates = {}
     for key in (
         "CurrentPeriodStartDate",
@@ -118,7 +79,7 @@ def resolve_contexts(dei: Mapping[str, str | None]) -> dict[str, Period]:
                 else None
             )
         except ValueError as exc:
-            raise FilingValidationError(f"Invalid DEI date: {key}") from exc
+            raise FilingValidationException(f"Invalid DEI date: {key}") from exc
     current_end = dates["CurrentPeriodEndDate"]
     prior_end = dates["PriorPeriodEndDate"]
     year_end = dates["PriorYearEndDate"]
@@ -138,16 +99,7 @@ def resolve_contexts(dei: Mapping[str, str | None]) -> dict[str, Period]:
 
 
 def read_numeric(element: etree._Element, *, require_unit: bool = True) -> Numeric:
-    """Compute an exact signed and scaled number from its audit trail.
-
-    Args:
-        element: Non-nil numeric element.
-        require_unit: Require a unit for facts, unlike the DEI conversion rate.
-    Returns:
-        Numeric value and source attributes.
-    Raises:
-        FilingValidationError: Numeric content or required attributes are invalid.
-    """
+    """Compute an exact signed and scaled number from its audit trail."""
     raw_text = element_text(element)
     unit = element.get("unitRef", "")
     try:
@@ -160,18 +112,14 @@ def read_numeric(element: etree._Element, *, require_unit: bool = True) -> Numer
             context.prec = max(28, len(number.as_tuple().digits) + abs(scale) + 2)
             value = sign * number * Decimal(10) ** scale
     except (ValueError, DecimalException) as exc:
-        raise FilingValidationError("Invalid numeric content, unit or scale") from exc
+        raise FilingValidationException(
+            "Invalid numeric content, unit or scale"
+        ) from exc
     return Numeric(unit, raw_text, scale, sign, value)
 
 
 def row_label(element: etree._Element) -> str | None:
-    """Find the first non-tagged label cell in the containing table row.
-
-    Args:
-        element: Tagged fact element.
-    Returns:
-        Row label, or none when absent.
-    """
+    """Find the first non-tagged label cell in the containing table row."""
     row: etree._Element | None = element
     while row is not None and (
         not isinstance(row.tag, str) or etree.QName(row).localname != "tr"

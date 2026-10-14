@@ -1,12 +1,14 @@
-"""Database settings and FastAPI connection-pool construction."""
+"""Database settings and asynchronous SQLAlchemy engine construction."""
 
 from __future__ import annotations
 
 import os
+from contextlib import AsyncExitStack
 from dataclasses import dataclass
 from urllib.parse import quote
 
-import asyncpg
+from sqlalchemy.engine import make_url
+from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 
 @dataclass(frozen=True, slots=True)
@@ -20,14 +22,7 @@ class DatabaseSettings:
 
     @classmethod
     def from_environment(cls) -> DatabaseSettings:
-        """Build database settings from `DATABASE_URL` or PostgreSQL variables.
-
-        Returns:
-            DatabaseSettings: Validated connection-pool configuration.
-
-        Raises:
-            ValueError: If pool sizes or timeout are invalid.
-        """
+        """Build database settings from `DATABASE_URL` or PostgreSQL variables."""
         dsn = os.environ.get("DATABASE_URL") or _dsn_from_components()
         settings = cls(
             dsn=dsn,
@@ -42,21 +37,24 @@ class DatabaseSettings:
         return settings
 
 
-async def create_connection_pool(settings: DatabaseSettings) -> asyncpg.Pool:
-    """Create and initialize an asynchronous PostgreSQL pool.
-
-    Args:
-        settings: PostgreSQL connection and pool settings.
-
-    Returns:
-        asyncpg.Pool: An initialized pool that the caller must close.
-    """
-    return await asyncpg.create_pool(
-        dsn=settings.dsn,
-        min_size=settings.min_size,
-        max_size=settings.max_size,
-        timeout=settings.timeout_seconds,
+async def create_database_engine(settings: DatabaseSettings) -> AsyncEngine:
+    """Create an async engine and prewarm its configured minimum connections."""
+    url = make_url(settings.dsn).set(drivername="postgresql+asyncpg")
+    engine = create_async_engine(
+        url,
+        pool_size=settings.max_size,
+        max_overflow=0,
+        pool_timeout=settings.timeout_seconds,
+        connect_args={"timeout": settings.timeout_seconds},
     )
+    try:
+        async with AsyncExitStack() as stack:
+            for _ in range(settings.min_size):
+                await stack.enter_async_context(engine.connect())
+    except Exception:
+        await engine.dispose()
+        raise
+    return engine
 
 
 def _dsn_from_components() -> str:

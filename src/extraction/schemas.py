@@ -33,16 +33,3 @@ class IngestResult(BaseModel):
     filing: FilingSummary
     stored: StoredCounts
     warnings: list[str]
-
-
-class ErrorDetail(BaseModel):
-    """Stable error code and safe human-readable reason."""
-
-    code: str
-    message: str
-
-
-class ErrorResponse(BaseModel):
-    """Public failure body without internal paths or database errors."""
-
-    error: ErrorDetail

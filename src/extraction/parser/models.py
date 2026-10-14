@@ -1,4 +1,4 @@
-"""Typed records produced by deterministic extraction."""
+"""Typed records used while parsing an XBRL package."""
 
 from dataclasses import dataclass, field
 from datetime import date
@@ -26,7 +26,7 @@ class Numeric:
 
 
 @dataclass(frozen=True, slots=True)
-class Fact:
+class ParsedFact:
     """A surviving tagged element with role and grid provenance."""
 
     role_code: str
@@ -41,8 +41,8 @@ class Fact:
 
 
 @dataclass(frozen=True, slots=True)
-class Filing:
-    """Filing-level metadata destined for the parent table."""
+class ParsedFiling:
+    """Filing metadata before the database generates identity and timestamp."""
 
     source_sha256: str
     ticker: str
@@ -85,6 +85,6 @@ class Statistics:
 class ExtractedPackage:
     """Complete parser result before persistence."""
 
-    filing: Filing
-    facts: tuple[Fact, ...]
+    filing: ParsedFiling
+    facts: tuple[ParsedFact, ...]
     statistics: Statistics

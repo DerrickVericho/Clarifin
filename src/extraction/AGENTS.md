@@ -11,13 +11,29 @@ changing parser behaviour. Section numbers below refer to that document.
 
 | Path | Does | Never |
 |---|---|---|
-| `parser/` | Parsing and shaping: package directory in, dataclasses out | Database, HTTP |
-| `router.py` | HTTP endpoint for uploading a package; calls a service | Business logic, SQL |
-| `schemas.py` | Pydantic models for the HTTP request and response | Logic |
-| `services.py` | The ingest flow, its decisions and its transaction boundary | SQL |
-| `repositories.py` | SQL for the four tables. Methods name the fact returned, not a decision | HTTP, business rules |
+| `parser/` | Typed extraction from package files | Database, HTTP |
+| `parser/extract.py` | Read DEI metadata, extract role facts and assemble a package | Database, HTTP |
+| `parser/models.py` | Typed records for parser output and diagnostics | Database, HTTP |
+| `parser/hashing.py` | Compute content identity and regression digest | XML parsing, HTTP |
+| `errors.py` | Extraction-specific `AppException` classes, safe messages and HTTP status mapping | Database, response serialization |
+| `validation.py` | Validate ZIP safety, enforce limits and extract a flat package | Filing parsing, database, HTTP |
+| `middleware.py` | Bound the upload request before multipart parsing | Filing parsing, database |
+| `records.py` | Typed persistence inputs and stored result | HTTP serialization |
+| `router.py` | Inject `ExtractionService` and serialize its result | Validation rules, SQL |
+| `schemas.py` | Pydantic models for the filing success response | Logic |
+| `services.py` | Validate the multipart form, ingest the ZIP, shape child records and commit one transaction | Raw SQL |
+| `repositories.py` | SQL for the four tables. Methods name the fact returned, not a decision | HTTP, business rules, model definitions |
 
 This feature imports from `shared`; nothing in `shared` imports from here.
+`shared.exceptions.errors.AppException` is the HTTP-independent base for all Extraction errors.
+The feature's HTTP status mapping lives in `errors.py`. The global handlers
+and error response schema live in `shared.exceptions.exception_handlers`; the upload middleware
+uses its response builder directly before FastAPI's handler can run.
+Multipart form validation belongs to `ExtractionService.ingest_upload`; `validation.py`
+checks the ZIP's content, paths and resource limits after the upload is accepted.
+Only SQLAlchemy table mappings live in `shared/models/financial_report.py`.
+Parser records stay in `parser/models.py`, persistence records in `records.py`,
+and HTTP schemas in `schemas.py`.
 
 ## Rules
 

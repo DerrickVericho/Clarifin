@@ -1,22 +1,26 @@
-"""Sector-agnostic package orchestration and regression hashing."""
+"""Extract filing metadata and facts from one IDX package."""
 
-from __future__ import annotations
-
-import hashlib
 import re
-from collections.abc import Mapping, Sequence
+from collections.abc import Mapping
 from dataclasses import replace
 from pathlib import Path
 
 from lxml import etree
 
-from extraction.parser.errors import (
-    ConflictingFactError,
-    EntryPointError,
-    FilingValidationError,
-    MissingDEIError,
+from extraction.errors import (
+    ConflictingFactException,
+    EntryPointException,
+    FilingValidationException,
+    MissingDEIException,
 )
-from extraction.parser.models import ExtractedPackage, Fact, Filing, Period, Statistics
+from extraction.parser.hashing import package_sha256
+from extraction.parser.models import (
+    ExtractedPackage,
+    ParsedFact,
+    ParsedFiling,
+    Period,
+    Statistics,
+)
 from extraction.parser.xml import (
     IX,
     NIL,
@@ -29,6 +33,7 @@ from extraction.parser.xml import (
     row_label,
 )
 
+QUARTERS = {"Kuartal I": 1, "Kuartal II": 2, "Kuartal III": 3, "Tahunan": 4}
 TITLE_RE = r"\[\d{7}[A-Za-z_]*\][^<\r\n]*"
 STATEMENTS = {
     "2": "balance_sheet",
@@ -37,89 +42,52 @@ STATEMENTS = {
     "5": "cash_flow",
     "6": "notes",
 }
-QUARTERS = {"Kuartal I": 1, "Kuartal II": 2, "Kuartal III": 3, "Tahunan": 4}
 CURRENT = frozenset(("CurrentYearDuration", "CurrentYearInstant"))
 
 
-def package_sha256(package: Path) -> str:
-    """Hash sorted filenames and contents according to the existing identity contract.
-
-    Args:
-        package: Flat directory of package files.
-    Returns:
-        SHA-256 hex identity.
-    Raises:
-        OSError: A package file cannot be read.
-    """
-    digest = hashlib.sha256()
-    for path in sorted(package.iterdir(), key=lambda item: item.name):
-        digest.update(path.name.encode())
-        with path.open("rb") as stream:
-            while chunk := stream.read(1024 * 1024):
-                digest.update(chunk)
-    return digest.hexdigest()
-
-
 def _required(dei: Mapping[str, str | None], key: str) -> str:
-    """Require one nonempty DEI field.
-
-    Args:
-        dei: Field lookup.
-        key: Required concept.
-    Returns:
-        Reported field value.
-    Raises:
-        FilingValidationError: The field is empty or absent.
-    """
+    """Require one nonempty DEI field."""
     value = dei.get(key)
     if not value:
-        raise FilingValidationError(f"Required DEI field missing: {key}")
+        raise FilingValidationException(f"Required DEI field missing: {key}")
     return value
 
 
-def extract_filing(package: Path) -> tuple[Filing, dict[str, Period]]:
-    """Read filing metadata and period contexts from a package.
-
-    Args:
-        package: Unpacked package directory.
-    Returns:
-        Filing and resolved contexts.
-    Raises:
-        MissingDEIError: The required metadata file is absent.
-        EntryPointError: Role codes disagree or are unverified.
-        FilingValidationError: Metadata is incomplete or invalid.
-    """
+def extract_filing(package: Path) -> tuple[ParsedFiling, dict[str, Period]]:
+    """Read filing metadata and period contexts from a package."""
     if not (package / "1000000.html").is_file():
-        raise MissingDEIError("Package does not contain 1000000.html")
+        raise MissingDEIException("Package does not contain 1000000.html")
     files = sorted(path for path in package.iterdir() if path.suffix == ".html")
     digits = {path.stem[0] for path in files if path.stem != "1000000"}
     if len(digits) != 1:
-        raise EntryPointError(f"Role codes disagree on entry point: {sorted(digits)}")
+        raise EntryPointException(
+            f"Role codes disagree on entry point: {sorted(digits)}"
+        )
     entry_point = next(iter(digits))
     if entry_point not in "1234568":
-        raise EntryPointError("Entry point not verified")
+        raise EntryPointException("Entry point not verified")
     try:
         root = parse_xml(package / "1000000.html")
     except (etree.XMLSyntaxError, OSError) as exc:
-        raise FilingValidationError("DEI XML cannot be parsed") from exc
+        raise FilingValidationException("DEI XML cannot be parsed") from exc
     dei = read_dei(root)
     contexts = resolve_contexts(dei)
     end = contexts["CurrentYearInstant"].end
     if end is None or contexts["CurrentYearDuration"].start is None:
-        raise FilingValidationError("Current period dates are required")
+        raise FilingValidationException("Current period dates are required")
     raw_period = _required(dei, "PeriodOfFinancialStatementsSubmissions")
     quarter = next(
         (q for label, q in QUARTERS.items() if raw_period.startswith(label + " ")), None
     )
     if quarter is None:
-        raise FilingValidationError("Unrecognized filing period")
+        raise FilingValidationException("Unrecognized filing period")
     rate_element = root.find(f".//{IX}nonFraction")
     rate = (
         None
         if rate_element is None or rate_element.get(NIL) == "true"
         else read_numeric(rate_element, require_unit=False).value
     )
-    filing = Filing(
+    filing = ParsedFiling(
         source_sha256=package_sha256(package),
         ticker=_required(dei, "EntityCode"),
         entity_name=_required(dei, "EntityName"),
@@ -143,20 +111,10 @@ def extract_filing(package: Path) -> tuple[Filing, dict[str, Period]]:
 
 def extract_facts(
     package: Path, contexts: Mapping[str, Period]
-) -> tuple[tuple[Fact, ...], Statistics]:
-    """Apply the three extraction rules to every role's numbers and prose.
-
-    Args:
-        package: Unpacked package directory.
-        contexts: Resolved DEI contexts.
-    Returns:
-        Surviving facts and diagnostic counters.
-    Raises:
-        ConflictingFactError: Duplicate identities have unequal values.
-        FilingValidationError: A surviving numeric element is invalid.
-    """
-    facts: list[Fact] = []
-    seen: dict[tuple[str, str, tuple[str, ...]], Fact] = {}
+) -> tuple[tuple[ParsedFact, ...], Statistics]:
+    """Apply the three extraction rules to every role's numbers and prose."""
+    facts: list[ParsedFact] = []
+    seen: dict[tuple[str, str, tuple[str, ...]], ParsedFact] = {}
     stats = Statistics()
     for path in sorted(package.iterdir()):
         if path.suffix != ".html" or path.stem == "1000000":
@@ -170,7 +128,7 @@ def extract_facts(
             )
         try:
             root = parse_xml(path)
-        except (etree.XMLSyntaxError, FilingValidationError, OSError):
+        except (etree.XMLSyntaxError, FilingValidationException, OSError):
             stats.warnings.append(f"parse failed {role}")
             continue
         for el in root.iter(IX + "nonFraction", IX + "nonNumeric"):
@@ -190,7 +148,7 @@ def extract_facts(
                 stats.facts_prior_period_skipped += 1
                 continue
             prose = el.tag == IX + "nonNumeric"
-            fact = Fact(
+            fact = ParsedFact(
                 role,
                 title.group(0).strip() if title else None,
                 statement,
@@ -207,7 +165,7 @@ def extract_facts(
                 old_value = previous.numeric.value if previous.numeric else None
                 value = fact.numeric.value if fact.numeric else None
                 if (old_value, previous.text) != (value, fact.text):
-                    raise ConflictingFactError(f"Conflicting values for {key}")
+                    raise ConflictingFactException(f"Conflicting values for {key}")
                 stats.facts_duplicates_collapsed += 1
                 continue
             seen[key] = fact
@@ -222,15 +180,7 @@ def extract_facts(
 
 
 def extract_package(package: Path) -> ExtractedPackage:
-    """Extract one package into typed filing, fact and diagnostic records.
-
-    Args:
-        package: Unpacked package directory.
-    Returns:
-        Complete deterministic extraction result.
-    Raises:
-        PackageError: Package or filing data violates the extraction contract.
-    """
+    """Extract one package into typed filing, fact and diagnostic records."""
     filing, contexts = extract_filing(package)
     facts, stats = extract_facts(package, contexts)
     if "IDR" not in filing.currency:
@@ -238,19 +188,3 @@ def extract_package(package: Path) -> ExtractedPackage:
     return ExtractedPackage(
         replace(filing, warnings=tuple(stats.warnings)), facts, stats
     )
-
-
-def digest(facts: Sequence[Fact]) -> str:
-    """Hash sorted parser output using the notebook's regression serialization.
-
-    Args:
-        facts: Parsed facts in any order.
-    Returns:
-        Stable SHA-256 hex digest.
-    """
-    lines = sorted(
-        f"{f.role_code}|{f.role_title}|{f.statement}|{f.concept}|{f.label}|"
-        f"{f.is_instant}|{','.join(f.members)}|{f.numeric.value if f.numeric else None}|{f.text}"
-        for f in facts
-    )
-    return hashlib.sha256("\n".join(lines).encode()).hexdigest()
