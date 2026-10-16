@@ -1,0 +1,136 @@
+# Filing ingestion API
+
+Service 1 accepts one issuer's IDX `inlineXBRL.zip` and returns a summary only after the database transaction commits. Parsing is deterministic and uses no language model.
+
+## Run with Docker Compose
+
+```powershell
+Copy-Item .env.example .env
+docker compose up -d --build
+docker compose ps
+```
+
+Interactive OpenAPI documentation is available at `http://127.0.0.1:8000/docs`. `GET /health` reports process liveness; `GET /health/db` executes `SELECT 1` and returns 200 when ready or 503 when PostgreSQL is unavailable.
+
+## Logging
+
+Application logs are newline-delimited JSON on stdout. Set `APP_ENV=DEV` for DEBUG logs or `APP_ENV=PROD` for INFO logs; both modes use the same JSON fields. Each HTTP request has one `request_completed` event with `request_id`, `client_ip`, method, path, status code and duration in milliseconds. Other logs emitted while handling that request carry its `request_id` and `client_ip`. The response includes `X-Request-ID`; a client-supplied value is accepted only when it contains 1–64 ASCII letters, digits, dots, underscores or hyphens. Otherwise the server generates one. `client_ip` comes from the ASGI connection address; deployments must explicitly configure trusted proxies before relying on forwarded addresses. Request bodies and query strings are not logged.
+
+The backend runs entirely inside the `backend` container and connects to Postgres through the Compose network. Use `BACKEND_PORT` in `.env` to change the host port; the container continues to listen on port 8000. Rebuild after source or dependency changes:
+
+```powershell
+docker compose up -d --build backend
+docker compose logs -f backend
+```
+
+## POST /filings
+
+Content type: `multipart/form-data`. Send exactly one field named `file`, containing the original ZIP. No client-supplied issuer, quarter or fiscal year is needed: these are read from the DEI. The filename and declared media type are not trusted as proof of ZIP content.
+
+```powershell
+curl.exe -X POST http://127.0.0.1:8000/filings -F "file=@C:/path/inlineXBRL.zip;type=application/zip"
+```
+
+An archive may contain role HTML files at its root or inside one wrapper directory. It must contain exactly one `1000000.html`. All files must belong to that one flat package. Other file types, duplicate paths, deeper or mixed layouts, encrypted archives, links, special files, absolute paths and traversal paths are rejected.
+
+The service validates every member before extraction, extracts to a per-request temporary directory, hashes sorted filenames and contents, checks for a duplicate, parses XML, shapes the four record sets and persists them. Blocking archive/XML work runs in the thread pool; database work uses SQLAlchemy `AsyncEngine` and `AsyncSession` with the asyncpg driver. Temporary files are cleaned on success, duplicate, failure or cancellation.
+
+One transaction inserts `filing`, then `role`, `fact` and `disclosure`. PostgreSQL generates IDs and `ingested_at`. Any failure rolls the whole transaction back. The unique source-hash constraint also arbitrates concurrent duplicate uploads.
+
+## Response
+
+- **201 Created**: new package committed, `status = "ingested"`.
+- **200 OK**: package already exists, `status = "duplicate"`; no rows changed.
+
+Both return the same JSON fields:
+
+| Field | Meaning |
+|---|---|
+| `status` | `ingested` or `duplicate` |
+| `filing_id` | Stored parent ID |
+| `source_sha256` | Sorted package-content hash, independent of ZIP compression/wrapper |
+| `ingested_at` | Original database ingestion timestamp, including for duplicates |
+| `filing` | `ticker`, `entity_name`, `fiscal_year`, `quarter` from the filing |
+| `stored` | Actual DB counts: `roles`, `numeric_facts`, `disclosures` |
+| `warnings` | Stored extraction warnings; empty list for a clean run |
+
+An altered filing for the same issuer and period is accepted as another parent. Identical contents in a renamed or recompressed ZIP remain a duplicate. Duration facts describe the current year-to-date period; comparisons from prior periods are excluded by the extraction rules.
+
+## Exceptions
+
+Ingestion exceptions use this shape:
+
+```json
+{"error": {"status_code": 400, "code": "MISSING_DEI", "message": "Package does not contain 1000000.html"}}
+```
+
+All custom application failures, including upload-form and parser failures, inherit `shared.exceptions.errors.AppException`. A class owns a machine-readable code and safe default message, but no HTTP status. `extraction.errors` maps the feature's error classes to HTTP statuses; subclasses inherit a parent's mapping unless overridden. The one configuration call in `main.py` installs handlers for application errors, FastAPI/Starlette HTTP errors, request validation, and unexpected exceptions. The response model and serializer live in `shared.exceptions.exception_handlers`. Each error body includes `status_code` matching the HTTP response status. Existing Extraction status codes and machine-readable codes, including `INVALID_ARCHIVE`, are unchanged.
+
+| Status | Code | Meaning |
+|---|---|---|
+| 400 | `INVALID_REQUEST` | More than one multipart item was provided |
+| 400 | `INVALID_ARCHIVE` | Unsafe, corrupt or ambiguous archive/package |
+| 400 | `MISSING_DEI` | Required metadata file absent |
+| 413 | `UPLOAD_LIMIT_EXCEEDED` | Request, compressed ZIP or extraction ceiling exceeded |
+| 422 | `INVALID_FILING` | Package violates the deterministic extraction contract |
+| 503 | `SERVICE_UNAVAILABLE` | Connection, timeout or temporary-storage failure |
+| 500 | `INGEST_FAILED` | Unexpected failure or rejected DB insert; no partial package committed |
+
+Missing/incorrect `file` fields return 422 with `REQUEST_VALIDATION_ERROR` and safe field details, for example `{"error":{"status_code":422,"code":"REQUEST_VALIDATION_ERROR","message":"Request validation failed","details":[{"field":"body.file","message":"Field required"}]}}`. The supplied value is never echoed. Malformed multipart syntax and other HTTP errors use the same `error` envelope, with code `HTTP_<status>`; 404 and 405 follow this rule. Unexpected failures and unmapped application errors return 500 `INTERNAL_ERROR` with a generic message. Mapped application errors with status 500 or higher return their class's safe default message, never a caller-supplied detail. Internal exception details are logged, never returned to clients. `/health/db` keeps its readiness response because it returns a status rather than raising an exception.
+
+## Limits
+
+All settings are positive integers, loaded at startup:
+
+| Environment variable | Default |
+|---|---|
+| `UPLOAD_MAX_BYTES` | 26,214,400 bytes (25 MiB compressed ZIP) |
+| `UPLOAD_MAX_UNCOMPRESSED_BYTES` | 209,715,200 bytes (200 MiB total extracted) |
+| `UPLOAD_MAX_FILE_BYTES` | 26,214,400 bytes (25 MiB per extracted file) |
+| `UPLOAD_MAX_FILES` | 200 archive entries, including directories |
+
+The ASGI boundary also caps the whole request to `UPLOAD_MAX_BYTES + 65,536` bytes for multipart overhead before multipart parsing, including requests without Content-Length. This caps storage per request; deployments should independently configure request timeouts and concurrent-request limits.
+
+Bulk uploads and background jobs are outside this endpoint's contract.
+
+## Implementation responsibilities
+
+The upload flow is request middleware → router → `ExtractionService` → ZIP validation/parser → repository → PostgreSQL. FastAPI injects the service using application database sessions and upload limits. The router calls `ingest_upload` and serializes its result. The service checks that the multipart form has one `file` field, translates infrastructure or unexpected failures into safe Extraction error classes, and closes the upload file. `validation.py` checks the ZIP's paths, layout and resource limits after the multipart request has been accepted. The service also shapes parsed facts and commits the parent and child rows in one transaction. The global application handler resolves statuses using the feature mapping, logs server failures, and serializes the public response. The body-limit middleware calls the same response builder because it rejects requests before FastAPI can invoke a handler. Filing parsing depends only on application error types, never on FastAPI or SQL.
+
+The four database tables have SQLAlchemy mappings in `shared/models/financial_report.py`, including database-generated IDs and timestamps. `role` follows its existing composite primary key `(filing_id, role_code)` and has no `id` column. Typed parser records live in `parser/models.py`, and the stored filing result with child counts lives in `records.py`. The endpoint converts the result to Pydantic models in `schemas.py` for response validation, serialization and OpenAPI. The response boundary converts database JSONB warnings to the API list without making the repository depend on HTTP. `db/schema.sql` remains the authoritative DDL; the ORM mappings do not create or migrate tables.
+
+| File under `src/extraction/` | Purpose and reason for separation |
+|---|---|
+| `middleware.py` | Bound the raw request before multipart parsing can allocate upload storage; this protection runs before the endpoint. |
+| `router.py` | Inject `ExtractionService`, call it once, and serialize the result. |
+| `shared/exceptions/exception_handlers.py` | Configure the three exception layers, request validation, and shared public JSON response models and serializer. |
+| `shared/exceptions/errors.py` | Define the HTTP-independent `AppException` base for custom failures in any feature. |
+| `schemas.py` | Define typed filing success responses, independently of internal parser records. |
+| `validation.py` | Check ZIP paths, layout and resource limits, then extract safely; untrusted files are checked before filing parsing. |
+| `services.py` | Hold the ingest service, multipart request check, temporary storage, deduplication, child shaping and one transaction. |
+| `repositories.py` | Execute SQLAlchemy async queries against the four mapped tables and return mapped storage models. |
+| `errors.py` | Name extraction rejection causes, their safe codes and messages, and map them to HTTP statuses. |
+| `shared/models/financial_report.py` | Map database tables only; HTTP schemas and parser records stay in extraction. |
+| `parser/models.py` | Carry typed parser output and diagnostics before persistence. |
+| `records.py` | Carry shaped child records and the stored ingest result. |
+| `parser/xml.py` | Read XML primitives, contexts, dates and Decimal numbers; low-level XML rules are isolated from package orchestration. |
+| `parser/extract.py` | Read DEI metadata, apply extraction rules to role facts and assemble one parsed package; these steps share a single extraction flow without shared class state. |
+| `parser/hashing.py` | Compute filing identity and regression digests with deterministic input ordering. |
+| `__init__.py`, `parser/__init__.py` | Mark Python packages; importing them performs no ingestion work. |
+
+`src/main.py` is the existing composition entry point: it registers the router and middleware and manages application startup/shutdown resources.
+
+`shared/logging.py` configures JSON stdout logging with `logging.config.dictConfig`, and `shared/middleware/logging_middleware.py` attaches request correlation to handled HTTP responses, including upload-limit failures.
+
+Tests mirror the boundaries: `test_validation.py` checks unsafe ZIP rejection; `test_parser.py` checks extraction and all seven regression digests; `test_ingest.py` checks the API and real PostgreSQL persistence, duplicate handling, revisions, rollback and cleanup; `test_runtime.py` checks startup and readiness; `test_middleware.py` checks the standalone request boundary and shared response serializer; `test_exception_handlers.py` checks class metadata, handler registration and safe messages. `tests/__init__.py` allows shared test helpers to be imported.
+
+## Verification
+
+```powershell
+uv run --env-file .env pytest --basetemp=.pytest_cache/filings-tests
+uv run mypy src
+uv run ruff check src tests
+uv run ruff format --check src tests
+```
+
+Integration tests use session-local temporary tables created from `db/schema.sql` in the real PostgreSQL container. Application tables and existing filings remain untouched. Temporary tables disappear when the test connection closes.

@@ -1,6 +1,51 @@
 name: clarifin
 
 services:
+  backend:
+    build:
+      context: .
+      dockerfile: src/DockerFile
+    image: clarifin-backend:local
+    container_name: clarifin-backend
+    restart: unless-stopped
+    init: true
+
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-clarifin}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+      POSTGRES_HOST: db
+      APP_ENV: ${APP_ENV:-PROD}
+      POSTGRES_PORT: 5432
+      DB_POOL_MIN_SIZE: ${DB_POOL_MIN_SIZE:-0}
+      DB_POOL_MAX_SIZE: ${DB_POOL_MAX_SIZE:-5}
+      DB_CONNECT_TIMEOUT_SECONDS: ${DB_CONNECT_TIMEOUT_SECONDS:-5}
+      UPLOAD_MAX_BYTES: ${UPLOAD_MAX_BYTES:-26214400}
+      UPLOAD_MAX_UNCOMPRESSED_BYTES: ${UPLOAD_MAX_UNCOMPRESSED_BYTES:-209715200}
+      UPLOAD_MAX_FILE_BYTES: ${UPLOAD_MAX_FILE_BYTES:-26214400}
+      UPLOAD_MAX_FILES: ${UPLOAD_MAX_FILES:-200}
+
+    ports:
+      - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
+
+    networks:
+      - clarifin
+
+    depends_on:
+      db:
+        condition: service_healthy
+
+    healthcheck:
+      test:
+        - CMD
+        - python
+        - -c
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/db', timeout=2).close()"
+      interval: 10s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+
   db:
     image: postgres:17
     container_name: clarifin-db
