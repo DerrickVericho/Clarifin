@@ -66,13 +66,3 @@ class IngestFailedException(AppException):
 
     code = "INGEST_FAILED"
     default_message = "Filing ingestion failed; no partial filing was committed"
-
-
-EXTRACTION_ERROR_STATUSES: dict[type[AppException], int] = {
-    InvalidUploadRequestException: 400,
-    PackageException: 422,
-    ValidationException: 400,
-    UploadLimitException: 413,
-    IngestUnavailableException: 503,
-    IngestFailedException: 500,
-}

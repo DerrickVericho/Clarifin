@@ -64,7 +64,7 @@ Ingestion exceptions use this shape:
 {"error": {"status_code": 400, "code": "MISSING_DEI", "message": "Package does not contain 1000000.html"}}
 ```
 
-All custom application failures, including upload-form and parser failures, inherit `shared.exceptions.errors.AppException`. A class owns a machine-readable code and safe default message, but no HTTP status. `extraction.errors` maps the feature's error classes to HTTP statuses; subclasses inherit a parent's mapping unless overridden. The one configuration call in `main.py` installs handlers for application errors, FastAPI/Starlette HTTP errors, request validation, and unexpected exceptions. The response model and serializer live in `shared.exceptions.exception_handlers`. Each error body includes `status_code` matching the HTTP response status. Existing Extraction status codes and machine-readable codes, including `INVALID_ARCHIVE`, are unchanged.
+All custom application failures, including upload-form and parser failures, inherit `shared.exceptions.errors.AppException`. A class owns a machine-readable code and safe default message, but no HTTP status. `shared.exceptions.error_statuses` maps stable error codes to HTTP statuses; subclasses that inherit a code also inherit its status. New public error codes need an entry there. The one configuration call in `main.py` installs handlers for application errors, FastAPI/Starlette HTTP errors, request validation, and unexpected exceptions. The response model and serializer live in `shared.exceptions.exception_handlers`. Each error body includes `status_code` matching the HTTP response status. Existing Extraction status codes and machine-readable codes, including `INVALID_ARCHIVE`, are unchanged.
 
 | Status | Code | Meaning |
 |---|---|---|
@@ -89,22 +89,23 @@ All settings are positive integers, loaded at startup:
 | `UPLOAD_MAX_FILE_BYTES` | 26,214,400 bytes (25 MiB per extracted file) |
 | `UPLOAD_MAX_FILES` | 200 archive entries, including directories |
 
-The ASGI boundary also caps the whole request to `UPLOAD_MAX_BYTES + 65,536` bytes for multipart overhead before multipart parsing, including requests without Content-Length. This caps storage per request; deployments should independently configure request timeouts and concurrent-request limits.
+The shared ASGI upload middleware caps the whole request to `UPLOAD_MAX_BYTES + 65,536` bytes for multipart overhead before multipart parsing, including requests without Content-Length. The application configures it for `POST /filings` and derives its byte ceiling from the Extraction upload limits at startup. This caps storage per request; deployments should independently configure request timeouts and concurrent-request limits.
 
 Bulk uploads and background jobs are outside this endpoint's contract.
 
 ## Implementation responsibilities
 
-The upload flow is request middleware → router → `ExtractionService` → ZIP validation/parser → repository → PostgreSQL. FastAPI injects the service using application database sessions and upload limits. The router calls `ingest_upload` and serializes its result. The service checks that the multipart form has one `file` field, translates infrastructure or unexpected failures into safe Extraction error classes, and closes the upload file. `validation.py` checks the ZIP's paths, layout and resource limits after the multipart request has been accepted. The service also shapes parsed facts and commits the parent and child rows in one transaction. The global application handler resolves statuses using the feature mapping, logs server failures, and serializes the public response. The body-limit middleware calls the same response builder because it rejects requests before FastAPI can invoke a handler. Filing parsing depends only on application error types, never on FastAPI or SQL.
+The upload flow is shared request middleware → router → `ExtractionService` → ZIP validation/parser → repository → PostgreSQL. FastAPI injects the service using application database sessions and upload limits. The router calls `ingest_upload` and serializes its result. The service checks that the multipart form has one `file` field, translates infrastructure or unexpected failures into safe Extraction error classes, and closes the upload file. `validation.py` checks the ZIP's paths, layout and resource limits after the multipart request has been accepted. The service also shapes parsed facts and commits the parent and child rows in one transaction. The global application handler resolves statuses using the shared code-to-status mapping, logs server failures, and serializes the public response. The shared body-limit middleware calls the same response builder because it rejects requests before FastAPI can invoke a handler. Filing parsing depends only on application error types, never on FastAPI or SQL.
 
 The four database tables have SQLAlchemy mappings in `shared/models/financial_report.py`, including database-generated IDs and timestamps. `role` follows its existing composite primary key `(filing_id, role_code)` and has no `id` column. Typed parser records live in `parser/models.py`, and the stored filing result with child counts lives in `records.py`. The endpoint converts the result to Pydantic models in `schemas.py` for response validation, serialization and OpenAPI. The response boundary converts database JSONB warnings to the API list without making the repository depend on HTTP. `db/schema.sql` remains the authoritative DDL; the ORM mappings do not create or migrate tables.
 
-| File under `src/extraction/` | Purpose and reason for separation |
+| File under `src/` | Purpose and reason for separation |
 |---|---|
-| `middleware.py` | Bound the raw request before multipart parsing can allocate upload storage; this protection runs before the endpoint. |
+| `shared/middleware/upload_body_limit.py` | Bound the raw request before multipart parsing can allocate upload storage; this protection runs before the endpoint. |
 | `router.py` | Inject `ExtractionService`, call it once, and serialize the result. |
 | `shared/exceptions/exception_handlers.py` | Configure the three exception layers, request validation, and shared public JSON response models and serializer. |
-| `shared/exceptions/errors.py` | Define the HTTP-independent `AppException` base for custom failures in any feature. |
+| `shared/exceptions/error_statuses.py` | Map stable application error codes to HTTP statuses without importing feature packages. |
+| `shared/exceptions/errors.py` | Define the HTTP-independent `AppException` base and the shared upload body limit error. |
 | `schemas.py` | Define typed filing success responses, independently of internal parser records. |
 | `validation.py` | Check ZIP paths, layout and resource limits, then extract safely; untrusted files are checked before filing parsing. |
 | `services.py` | Hold the ingest service, multipart request check, temporary storage, deduplication, child shaping and one transaction. |

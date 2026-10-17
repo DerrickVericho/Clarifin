@@ -9,10 +9,12 @@ import pytest
 from fastapi import FastAPI
 from starlette.types import Message, Receive, Scope, Send
 
-from extraction.middleware import UploadBodyLimitMiddleware
-from extraction.validation import UploadLimits
 from shared.logging import JsonFormatter, configure_logging
 from shared.middleware.logging_middleware import RequestLogMiddleware
+from shared.middleware.upload_body_limit import (
+    MULTIPART_OVERHEAD_BYTES,
+    UploadBodyLimitMiddleware,
+)
 
 
 def test_json_formatter_includes_context_and_safe_exception() -> None:
@@ -140,7 +142,7 @@ def test_outer_logger_captures_rejected_upload_and_replaces_unsafe_id(
 ) -> None:
     """Log body-limit rejection before routing and sanitize an unsafe request ID."""
     app = FastAPI()
-    app.state.upload_limits = UploadLimits(compressed_bytes=1)
+    app.state.upload_body_max_bytes = 1 + MULTIPART_OVERHEAD_BYTES
     sent: list[Message] = []
 
     async def downstream(scope: Scope, receive: Receive, send: Send) -> None:
@@ -163,7 +165,9 @@ def test_outer_logger_captures_rejected_upload_and_replaces_unsafe_id(
         "client": ("192.0.2.1", 1000),
         "app": app,
     }
-    boundary = RequestLogMiddleware(UploadBodyLimitMiddleware(downstream))
+    boundary = RequestLogMiddleware(
+        UploadBodyLimitMiddleware(downstream, path="/filings")
+    )
     with caplog.at_level(logging.INFO, logger="clarifin.requests"):
         asyncio.run(boundary(scope, receive, send))
     assert sent[0]["status"] == 413

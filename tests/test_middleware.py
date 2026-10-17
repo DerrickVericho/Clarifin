@@ -7,9 +7,8 @@ from fastapi import FastAPI
 from starlette.types import Message, Receive, Scope, Send
 
 from extraction.errors import ValidationException
-from extraction.middleware import UploadBodyLimitMiddleware
-from extraction.validation import UploadLimits
 from shared.exceptions.exception_handlers import error_response
+from shared.middleware.upload_body_limit import UploadBodyLimitMiddleware
 
 
 def test_error_response_preserves_http_contract() -> None:
@@ -28,7 +27,7 @@ def test_error_response_preserves_http_contract() -> None:
 
 def test_disconnected_upload_does_not_call_endpoint() -> None:
     app = FastAPI()
-    app.state.upload_limits = UploadLimits()
+    app.state.upload_body_max_bytes = 1
 
     async def downstream(scope: Scope, receive: Receive, send: Send) -> None:
         """Fail if an abandoned upload reaches the downstream app.
@@ -60,11 +59,47 @@ def test_disconnected_upload_does_not_call_endpoint() -> None:
         """
         raise RuntimeError("Response sent after disconnect")
 
-    middleware = UploadBodyLimitMiddleware(downstream)
+    middleware = UploadBodyLimitMiddleware(downstream, path="/documents")
     scope: Scope = {
         "type": "http",
         "method": "POST",
-        "path": "/filings",
+        "path": "/documents",
         "app": app,
     }
     asyncio.run(middleware(scope, receive, send))
+
+
+def test_configured_upload_endpoint_rejects_oversized_body() -> None:
+    app = FastAPI()
+    app.state.upload_body_max_bytes = 3
+    sent: list[Message] = []
+
+    async def downstream(scope: Scope, receive: Receive, send: Send) -> None:
+        """Reject an oversized body reaching the endpoint."""
+        raise RuntimeError("Oversized request reached the endpoint")
+
+    async def receive() -> Message:
+        """Supply a request larger than the configured ceiling."""
+        return {"type": "http.request", "body": b"abcd"}
+
+    async def send(message: Message) -> None:
+        """Collect the ASGI error response."""
+        sent.append(message)
+
+    middleware = UploadBodyLimitMiddleware(downstream, path="/documents")
+    scope: Scope = {
+        "type": "http",
+        "method": "POST",
+        "path": "/documents",
+        "app": app,
+    }
+    asyncio.run(middleware(scope, receive, send))
+
+    assert sent[0]["status"] == 413
+    assert json.loads(sent[1]["body"]) == {
+        "error": {
+            "status_code": 413,
+            "code": "UPLOAD_LIMIT_EXCEEDED",
+            "message": "Upload exceeds the request size limit",
+        }
+    }

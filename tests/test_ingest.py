@@ -22,8 +22,6 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from starlette.types import Message, Scope
 
 from extraction import repositories
-from extraction.errors import EXTRACTION_ERROR_STATUSES
-from extraction.middleware import UploadBodyLimitMiddleware
 from extraction.parser.extract import extract_package
 from extraction.parser.models import ExtractedPackage
 from extraction.router import router
@@ -33,6 +31,10 @@ from extraction.validation import UploadLimits
 from extraction.validation import validate_and_extract as real_validate_and_extract
 from shared.config.db import DatabaseSettings, create_database_engine
 from shared.exceptions.exception_handlers import configure_exception_handlers
+from shared.middleware.upload_body_limit import (
+    MULTIPART_OVERHEAD_BYTES,
+    UploadBodyLimitMiddleware,
+)
 from shared.models.financial_report import Filing as StoredFilingRecord
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -204,8 +206,11 @@ def application(engine: AsyncEngine, limits: UploadLimits | None = None) -> Fast
     app = FastAPI()
     app.state.db_sessions = sessions(engine)
     app.state.upload_limits = limits or UploadLimits()
-    configure_exception_handlers(app, error_statuses=EXTRACTION_ERROR_STATUSES)
-    app.add_middleware(UploadBodyLimitMiddleware)
+    app.state.upload_body_max_bytes = (
+        app.state.upload_limits.compressed_bytes + MULTIPART_OVERHEAD_BYTES
+    )
+    configure_exception_handlers(app)
+    app.add_middleware(UploadBodyLimitMiddleware, path="/filings")
     app.include_router(router)
     return app
 

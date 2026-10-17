@@ -17,7 +17,6 @@ changing parser behaviour. Section numbers below refer to that document.
 | `parser/hashing.py` | Compute content identity and regression digest | XML parsing, HTTP |
 | `errors.py` | Extraction-specific `AppException` classes, safe messages and HTTP status mapping | Database, response serialization |
 | `validation.py` | Validate ZIP safety, enforce limits and extract a flat package | Filing parsing, database, HTTP |
-| `middleware.py` | Bound the upload request before multipart parsing | Filing parsing, database |
 | `records.py` | Typed persistence inputs and stored result | HTTP serialization |
 | `router.py` | Inject `ExtractionService` and serialize its result | Validation rules, SQL |
 | `schemas.py` | Pydantic models for the filing success response | Logic |
@@ -26,9 +25,12 @@ changing parser behaviour. Section numbers below refer to that document.
 
 This feature imports from `shared`; nothing in `shared` imports from here.
 `shared.exceptions.errors.AppException` is the HTTP-independent base for all Extraction errors.
-The feature's HTTP status mapping lives in `errors.py`. The global handlers
-and error response schema live in `shared.exceptions.exception_handlers`; the upload middleware
-uses its response builder directly before FastAPI's handler can run.
+The application-wide HTTP status mapping lives in `shared.exceptions.error_statuses` and
+uses stable error codes without importing this feature. The global handlers
+and error response schema live in `shared.exceptions.exception_handlers`; the shared upload
+middleware uses its response builder directly before FastAPI's handler can run.
+The shared middleware owns the raw request-body limit and its error type; this feature
+still owns ZIP limits and validation after the upload is accepted.
 Multipart form validation belongs to `ExtractionService.ingest_upload`; `validation.py`
 checks the ZIP's content, paths and resource limits after the upload is accepted.
 Only SQLAlchemy table mappings live in `shared/models/financial_report.py`.

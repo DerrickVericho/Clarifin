@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from shared.exceptions.error_statuses import APP_ERROR_STATUSES
 from shared.exceptions.errors import AppException
 
 _logger = logging.getLogger(__name__)
@@ -58,16 +59,10 @@ def error_response(
     )
 
 
-async def handle_app_exception(request: Request, exc: Exception) -> JSONResponse:
+async def handle_app_exception(_request: Request, exc: Exception) -> JSONResponse:
     """Map one custom application exception to its HTTP response."""
     failure = cast(AppException, exc)
-    statuses = cast(
-        Mapping[type[AppException], int], request.app.state.app_error_statuses
-    )
-    status_code = next(
-        (statuses[base] for base in type(failure).__mro__ if base in statuses),
-        None,
-    )
+    status_code = APP_ERROR_STATUSES.get(failure.code)
     if status_code is None:
         _logger.error(
             "Unmapped application exception: %s", type(failure).__name__, exc_info=exc
@@ -123,11 +118,8 @@ async def handle_unexpected_exception(
     return error_response(500, "INTERNAL_ERROR", "Internal server error")
 
 
-def configure_exception_handlers(
-    app: FastAPI, *, error_statuses: Mapping[type[AppException], int]
-) -> None:
+def configure_exception_handlers(app: FastAPI) -> None:
     """Install the three error layers and request validation handling."""
-    app.state.app_error_statuses = dict(error_statuses)
     app.add_exception_handler(AppException, handle_app_exception)
     app.add_exception_handler(StarletteHTTPException, handle_http_exception)
     app.add_exception_handler(RequestValidationError, handle_validation_exception)
