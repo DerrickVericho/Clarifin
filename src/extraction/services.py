@@ -16,7 +16,6 @@ from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.concurrency import run_in_threadpool
 
-from extraction import repositories
 from extraction.errors import (
     FilingValidationException,
     IngestFailedException,
@@ -28,6 +27,7 @@ from extraction.parser.extract import extract_package
 from extraction.parser.hashing import package_sha256
 from extraction.parser.models import ExtractedPackage, ParsedFact
 from extraction.records import ChildRecords, StoredFiling
+from extraction.repositories import FilingRepository
 from extraction.validation import UploadLimits, validate_and_extract
 from shared.exceptions.errors import AppException
 from shared.models.financial_report import Disclosure, Fact, Role
@@ -67,7 +67,7 @@ class ExtractionService:
         limits: UploadLimits,
     ) -> None:
         """Keep resources for the ingestion flow."""
-        self.sessions = sessions
+        self.repository = FilingRepository(sessions) if sessions is not None else None
         self.limits = limits
 
     async def ingest_upload(self, request: Request, file: UploadFile) -> StoredFiling:
@@ -76,8 +76,7 @@ class ExtractionService:
             form = await request.form()
             if len(form.multi_items()) != 1 or form.get("file") is not file:
                 raise InvalidUploadRequestException()
-            if self.sessions is None:
-                raise OSError("Database session factory is unavailable")
+            self._check_session(self.repository)
 
             return await self.ingest_package(file.file)
         except AppException:
@@ -97,15 +96,15 @@ class ExtractionService:
 
     async def ingest_package(self, stream: BinaryIO) -> StoredFiling:
         """Validate, unpack, deduplicate, parse and persist one package."""
-        if self.sessions is None:
-            raise OSError("Database session factory is unavailable")
+        repository = self.repository
+        self._check_session(repository)
 
         with TemporaryDirectory(prefix="clarifin-ingest-") as temporary:
             directory = Path(temporary)
             await _run_blocking(validate_and_extract, stream, directory, self.limits)
             source_hash = await _run_blocking(package_sha256, directory)
-            async with self.sessions() as session:
-                existing = await repositories.find_filing(session, source_hash)
+            async with repository.sessions() as session:
+                existing = await repository.find_filing(session, source_hash)
             if existing is not None:
                 return existing
 
@@ -114,22 +113,26 @@ class ExtractionService:
 
     async def persist_package(self, package: ExtractedPackage) -> StoredFiling:
         """Commit a complete package or return its existing duplicate."""
-        if self.sessions is None:
-            raise OSError("Database session factory is unavailable")
+        repository = self.repository
+        self._check_session(repository)
 
-        async with self.sessions() as session, session.begin():
-            filing_id = await repositories.insert_filing(session, package.filing)
+        async with repository.sessions() as session, session.begin():
+            filing_id = await repository.insert_filing(session, package.filing)
             if filing_id is not None:
                 records = shape_children(package.facts, filing_id)
-                await repositories.insert_children(session, records)
-            result = await repositories.find_filing(
-                session, package.filing.source_sha256
-            )
+                await repository.insert_children(session, records)
+            result = await repository.find_filing(session, package.filing.source_sha256)
             if result is None:
                 raise RuntimeError("Persisted filing summary is unavailable")
             if filing_id is not None:
                 result = replace(result, status="ingested")
         return result
+    
+    @staticmethod
+    def _check_session(repository: FilingRepository | None) -> None:
+        """Raise if the service is not configured for database access."""
+        if repository is None:
+            raise OSError("Database session factory is unavailable")
 
 
 def shape_children(facts: Sequence[ParsedFact], filing_id: int) -> ChildRecords:
