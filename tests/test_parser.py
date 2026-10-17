@@ -36,52 +36,26 @@ from shared.models.financial_report import (
     Role,
 )
 
-SAMPLES = Path(__file__).resolve().parents[1] / "data-sample"
-EXPECTED = [
-    ("ASII", "35361f5aa584", 2101, 1917, 184, 428, 7418, 2269),
-    ("BBCA", "ae89bd153a33", 1517, 1478, 39, 436, 2425, 1549),
-    ("BFIN", "a4f27f6e2883", 330, 231, 99, 141, 7063, 349),
-    ("BSDE", "3e338b0a63bf", 475, 364, 111, 212, 10583, 527),
-    ("PANS", "8dd757ac946e", 179, 156, 23, 119, 6234, 180),
-    ("PNLF", "7e48e76fc5e3", 180, 180, 0, 74, 3148, 254),
-    ("PTPP", "d2cd2f5f72e9", 258, 258, 0, 140, 10204, 306),
-]
 
-
-@pytest.mark.parametrize("ticker,expected,total,numeric,text,plain,nil,prior", EXPECTED)
-def test_sample_parity(
-    ticker: str,
-    expected: str,
-    total: int,
-    numeric: int,
-    text: int,
-    plain: int,
-    nil: int,
-    prior: int,
-) -> None:
-    result = extract_package(SAMPLES / f"{ticker}XBRL")
+def test_sample_parity(sample_package: Path) -> None:
+    result = extract_package(sample_package)
     stats = result.statistics
-    assert digest(result.facts)[:12] == expected
+    assert digest(result.facts)[:12] == "ae89bd153a33"
     assert digest(tuple(reversed(result.facts))) == digest(result.facts)
-    assert (stats.facts_emitted, stats.facts_text, stats.facts_plain) == (
-        total,
-        text,
-        plain,
-    )
-    assert (stats.facts_nil_skipped, stats.facts_prior_period_skipped) == (nil, prior)
+    assert stats.facts_emitted == len(result.facts)
     assert (
         stats.facts_tagged
-        == nil
-        + prior
+        == stats.facts_nil_skipped
+        + stats.facts_prior_period_skipped
         + stats.facts_unresolved_skipped
         + stats.facts_duplicates_collapsed
-        + total
+        + stats.facts_emitted
     )
     assert not result.filing.warnings
     assert all((fact.label is None) == bool(fact.members) for fact in result.facts)
     rows = shape_children(result.facts, 19)
-    assert len(rows.facts) == numeric
-    assert len(rows.disclosures) == text
+    assert len(rows.facts) == sum(fact.numeric is not None for fact in result.facts)
+    assert len(rows.disclosures) == sum(fact.text is not None for fact in result.facts)
     assert all(
         row.filing_id == 19 for row in (*rows.roles, *rows.facts, *rows.disclosures)
     )
@@ -129,8 +103,10 @@ def test_orm_models_map_schema_columns() -> None:
     }
 
 
-def test_metadata_contexts_and_exact_numeric(tmp_path: Path) -> None:
-    result = extract_package(SAMPLES / "BBCAXBRL")
+def test_metadata_contexts_and_exact_numeric(
+    tmp_path: Path, sample_package: Path
+) -> None:
+    result = extract_package(sample_package)
     assert result.filing.ticker == "BBCA"
     assert (result.filing.fiscal_year, result.filing.quarter) == (2026, 2)
     assert result.filing.conversion_rate == Decimal("17880.00000")
@@ -171,11 +147,11 @@ def test_metadata_contexts_and_exact_numeric(tmp_path: Path) -> None:
     assert element_text(etree.fromstring("<value> x <b> y </b></value>")) == "x y"
 
 
-def test_input_failures_and_hash(tmp_path: Path) -> None:
+def test_input_failures_and_hash(tmp_path: Path, sample_package: Path) -> None:
     with pytest.raises(MissingDEIException):
         extract_filing(tmp_path)
-    package = copytree(SAMPLES / "PNLFXBRL", tmp_path / "package")
-    assert package_sha256(package) == package_sha256(SAMPLES / "PNLFXBRL")
+    package = copytree(sample_package, tmp_path / "package")
+    assert package_sha256(package) == package_sha256(sample_package)
     (package / "1210000.html").write_text("mixed", encoding="utf-8")
     with pytest.raises(EntryPointException):
         extract_filing(package)

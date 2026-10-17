@@ -6,7 +6,7 @@ This document is written to be executed. Every step is mandatory unless marked o
 
 The reference implementation is [`notebook/extract_bbca.ipynb`](../notebook/extract_bbca.ipynb). Every count in this document was measured by running that notebook's functions over all seven sampled packages, not estimated.
 
-The sampled filing files are not included in the repository. Filing data can be obtained from IDX's [Financial and Annual Reports page](https://www.idx.co.id/id/perusahaan-tercatat/laporan-keuangan-dan-tahunan/). The measurements below describe the seven filing versions used for the regression tests; downloading a different version can produce different counts and digests. See the [local test layout](../README.md#filing-data-for-local-tests).
+The seven-filing measurements below came from specific IDX filing versions. The repository includes one BBCA filing in `data-test/BBCAXBRL.zip` for automated regression tests; the other six are historical measurements, not test inputs. Filing data can be obtained from IDX's [Financial and Annual Reports page](https://www.idx.co.id/id/perusahaan-tercatat/laporan-keuangan-dan-tahunan/), but another revision may produce different counts and digests. See the [test fixture description](../README.md#filing-data-for-tests).
 
 ---
 
@@ -485,17 +485,11 @@ Two requirements on `digest`:
 - Rows MUST be **sorted** before hashing. Facts currently come out in `sorted(files)` order, so it is deterministic today — but parallelise the role parsing and the order changes while the data does not. Sorting means the digest tracks the data, not the schedule.
 - **Every derived field MUST be included** — `role_title`, `statement`, `label`. Learned the hard way: an earlier digest omitted `role_title`, and when `TITLE_RE` was fixed to match the `[4611000_BD]` form, 54 role files went from no title to having one and the digest did not move at all. A canary that ignores a field cannot see that field change.
 
-Current digests, for regression comparison:
+The automated regression digest for the checked-in BBCA package is:
 
 | ticker | `digest(facts)`, first 12 hex |
 |---|---|
-| ASII | `35361f5aa584` |
 | BBCA | `ae89bd153a33` |
-| BFIN | `a4f27f6e2883` |
-| BSDE | `3e338b0a63bf` |
-| PANS | `8dd757ac946e` |
-| PNLF | `7e48e76fc5e3` |
-| PTPP | `d2cd2f5f72e9` |
 
 ---
 

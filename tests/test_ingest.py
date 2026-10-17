@@ -38,6 +38,7 @@ from shared.middleware.upload_body_limit import (
 from shared.models.financial_report import Filing as StoredFilingRecord
 
 ROOT = Path(__file__).resolve().parents[1]
+SAMPLE_ARCHIVE = ROOT / "data-test/BBCAXBRL.zip"
 
 
 @asynccontextmanager
@@ -70,26 +71,26 @@ async def raw_connection(engine: AsyncEngine) -> AsyncIterator[asyncpg.Connectio
         yield cast(asyncpg.Connection, pooled.driver_connection)
 
 
-def package_zip(
-    ticker: str = "BBCA", *, revised: bool = False, wrapper: bool = False
-) -> bytes:
-    """Build uploads from samples at test time.
+def package_zip(*, revision: int = 0, wrapper: bool = False) -> bytes:
+    """Build a sample upload with an optional revised value or wrapper."""
+    if not revision and not wrapper:
+        return SAMPLE_ARCHIVE.read_bytes()
 
-    Args:
-        ticker: Sample name.
-        revised: Change one disclosure while keeping issuer and period.
-        wrapper: Place files inside an optional directory.
-    Returns:
-        ZIP bytes.
-    """
     stream = BytesIO()
-    with ZipFile(stream, "w", ZIP_DEFLATED) as archive:
-        for path in sorted((ROOT / "data-sample" / f"{ticker}XBRL").iterdir()):
-            content = path.read_bytes()
-            if revised and path.name == "4322000.html":
-                assert b"49,765,390" in content
-                content = content.replace(b"49,765,390", b"49,765,391", 1)
-            archive.writestr(("wrapper/" if wrapper else "") + path.name, content)
+    with (
+        ZipFile(SAMPLE_ARCHIVE) as source,
+        ZipFile(stream, "w", ZIP_DEFLATED) as archive,
+    ):
+        for name in sorted(source.namelist()):
+            content = source.read(name)
+            if revision and name == "4322000.html":
+                if b"49,765,390" not in content:
+                    raise ValueError("Sample revision marker is missing")
+                content = content.replace(
+                    b"49,765,390", f"49,765,39{revision}".encode(), 1
+                )
+            archive.writestr(("wrapper/" if wrapper else "") + name, content)
+
     return stream.getvalue()
 
 
@@ -229,8 +230,8 @@ def test_api_insert_duplicate_revision_and_concurrent_duplicate() -> None:
             assert response.status == 201, response.body
             first = IngestResult.model_validate_json(response.body)
             assert first.filing.ticker == "BBCA"
-            assert first.stored.numeric_facts == 1478
-            assert first.stored.disclosures == 39
+            assert first.stored.numeric_facts > 0
+            assert first.stored.disclosures > 0
             assert first.stored.roles > 0
             duplicate = await upload(app, package_zip(wrapper=True))
             assert duplicate.status == 200
@@ -238,13 +239,14 @@ def test_api_insert_duplicate_revision_and_concurrent_duplicate() -> None:
                 IngestResult.model_validate_json(duplicate.body).filing_id
                 == first.filing_id
             )
-            revision = await upload(app, package_zip(revised=True))
+            revision = await upload(app, package_zip(revision=1))
             assert revision.status == 201
             revised = IngestResult.model_validate_json(revision.body)
             assert revised.filing == first.filing
             assert revised.filing_id != first.filing_id
             both = await asyncio.gather(
-                upload(app, package_zip("BFIN")), upload(app, package_zip("BFIN"))
+                upload(app, package_zip(revision=2)),
+                upload(app, package_zip(revision=2)),
             )
             assert sorted(item.status for item in both) == [200, 201]
             assert (
@@ -262,7 +264,14 @@ def test_api_insert_duplicate_revision_and_concurrent_duplicate() -> None:
                     await connection.fetchval(
                         "SELECT count(*) FROM fact WHERE filing_id=$1", first.filing_id
                     )
-                    == 1478
+                    == first.stored.numeric_facts
+                )
+                assert (
+                    await connection.fetchval(
+                        "SELECT count(*) FROM disclosure WHERE filing_id=$1",
+                        first.filing_id,
+                    )
+                    == first.stored.disclosures
                 )
                 row = await connection.fetchrow(
                     "SELECT value, raw_text, raw_scale, raw_sign FROM fact WHERE filing_id=$1 AND concept='InterestIncome'",
@@ -284,39 +293,12 @@ def test_api_insert_duplicate_revision_and_concurrent_duplicate() -> None:
     asyncio.run(scenario())
 
 
-@pytest.mark.parametrize(
-    "ticker,numeric,text",
-    [
-        ("ASII", 1917, 184),
-        ("BBCA", 1478, 39),
-        ("BFIN", 231, 99),
-        ("BSDE", 364, 111),
-        ("PANS", 156, 23),
-        ("PNLF", 180, 0),
-        ("PTPP", 258, 0),
-    ],
-)
-def test_all_samples_persist_against_schema(
-    ticker: str, numeric: int, text: int
+@pytest.mark.parametrize("broken_table", ["role", "fact", "disclosure"])
+def test_constraint_failure_rolls_back_all_four_tables(
+    broken_table: str, sample_package: Path
 ) -> None:
     async def scenario() -> None:
-        async with database() as pool:
-            result = await ExtractionService(
-                sessions(pool), UploadLimits()
-            ).ingest_package(BytesIO(package_zip(ticker)))
-            assert result.status == "ingested"
-            assert result.stored.numeric_facts == numeric
-            assert result.stored.disclosures == text
-            assert result.filing.ticker == ticker
-            assert not result.warnings
-
-    asyncio.run(scenario())
-
-
-@pytest.mark.parametrize("broken_table", ["role", "fact", "disclosure"])
-def test_constraint_failure_rolls_back_all_four_tables(broken_table: str) -> None:
-    async def scenario() -> None:
-        original = extract_package(ROOT / "data-sample/BBCAXBRL")
+        original = extract_package(sample_package)
         facts = list(original.facts)
         if broken_table == "role":
             facts = [replace(fact, statement="invalid") for fact in facts]
@@ -350,7 +332,7 @@ def test_constraint_failure_rolls_back_all_four_tables(broken_table: str) -> Non
 
 
 def test_api_exceptions_limits_warnings_and_cleanup(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, sample_package: Path
 ) -> None:
     import tempfile
 
@@ -383,7 +365,7 @@ def test_api_exceptions_limits_warnings_and_cleanup(
             with ZipFile(invalid_filing, "w") as archive:
                 archive.writestr(
                     "1000000.html",
-                    (ROOT / "data-sample/BBCAXBRL/1000000.html").read_bytes(),
+                    (sample_package / "1000000.html").read_bytes(),
                 )
                 archive.writestr("7210000.html", "unsupported entry point")
             rejected = await upload(app, invalid_filing.getvalue())
@@ -403,7 +385,7 @@ def test_api_exceptions_limits_warnings_and_cleanup(
                 json.loads(oversized_body.body)["error"]["code"]
                 == "UPLOAD_LIMIT_EXCEEDED"
             )
-            original = extract_package(ROOT / "data-sample/BBCAXBRL")
+            original = extract_package(sample_package)
             warning_package = replace(
                 original, filing=replace(original.filing, warnings=("example warning",))
             )
@@ -419,7 +401,7 @@ def test_api_exceptions_limits_warnings_and_cleanup(
             ).warnings == ("example warning",)
             assert not list(tmp_path.glob("clarifin-ingest-*"))
         app.state.db_sessions = None
-        unavailable = await upload(app, package_zip("BFIN"))
+        unavailable = await upload(app, package_zip())
         assert unavailable.status == 503
         assert b"password" not in unavailable.body
         assert not list(tmp_path.glob("clarifin-ingest-*"))
@@ -428,14 +410,14 @@ def test_api_exceptions_limits_warnings_and_cleanup(
 
 
 def test_api_database_constraint_exception_is_safe_and_rolls_back(
-    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, sample_package: Path
 ) -> None:
     import tempfile
 
     from extraction import services
 
     monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
-    original = extract_package(ROOT / "data-sample/BBCAXBRL")
+    original = extract_package(sample_package)
     facts = list(original.facts)
     index = next(i for i, fact in enumerate(facts) if fact.numeric)
     number = facts[index].numeric

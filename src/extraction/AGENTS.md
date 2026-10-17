@@ -57,12 +57,14 @@ and HTTP schemas in `schemas.py`.
    for a stored period becomes a new row; never update or delete an existing filing (§11).
 9. **Uploaded zips are untrusted.** Enforce size and file-count limits and reject absolute paths
    and `..` entries before extracting anything.
-10. **Porting must not change the output.** `digest(facts)` for every package in `data-sample/`
-    must match the table in §10. A digest that moves is a behaviour change: stop and ask. If
-    the change is intended, update the §10 table in the same commit and explain why.
+10. **Porting must not change the output.** `digest(facts)` for the checked-in
+    `data-test/BBCAXBRL.zip` package must match the BBCA value in §10. A digest
+    that moves is a behaviour change: stop and ask. If the change is intended,
+    update the §10 value in the same commit and explain why.
 
 ## Tests
 
-- Parser tests need no database and run every package in `data-sample/`.
-- Zip fixtures are built at test time from `data-sample/`. Never commit zip files.
+- Parser tests need no database and use the one package in `data-test/`.
+- Upload variants are built at test time from that package. Keep `data-test/` to
+  one filing archive; do not copy additional issuer packages into it.
 - Ingest tests cover a re-upload, a revised filing, and a rollback when a constraint rejects a row.

@@ -125,7 +125,7 @@ The four database tables have SQLAlchemy mappings in `shared/models/financial_re
 
 `shared/logging.py` configures JSON stdout logging with `logging.config.dictConfig`, and `shared/middleware/logging_middleware.py` attaches request correlation to handled HTTP responses, including upload-limit failures.
 
-Tests mirror the boundaries: `test_validation.py` checks unsafe ZIP rejection; `test_parser.py` checks extraction and all seven regression digests; `test_ingest.py` checks the API and real PostgreSQL persistence, duplicate handling, revisions, rollback and cleanup; `test_runtime.py` checks startup and readiness; `test_middleware.py` checks the standalone request boundary and shared response serializer; `test_exception_handlers.py` checks class metadata, handler registration and safe messages. `tests/__init__.py` allows shared test helpers to be imported.
+Tests mirror the boundaries: `test_validation.py` checks unsafe ZIP rejection; `test_parser.py` checks extraction and the BBCA regression digest from `data-test/BBCAXBRL.zip`; `test_ingest.py` checks the API and real PostgreSQL persistence, duplicate handling, revisions, rollback and cleanup using the same archive; `test_runtime.py` checks startup and readiness; `test_middleware.py` checks the standalone request boundary and shared response serializer; `test_exception_handlers.py` checks class metadata, handler registration and safe messages. `tests/conftest.py` extracts the shared archive once per test session.
 
 ## Verification
 

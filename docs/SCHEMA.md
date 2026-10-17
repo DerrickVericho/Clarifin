@@ -4,7 +4,7 @@ What Clarifin's fact store holds, what each column means, and what real rows loo
 
 Written for two readers: a person deciding whether a number can be trusted, and an agent deciding which query to write. Every example below is a real row from a filing that was actually parsed — nothing here is invented.
 
-The sampled filings are not distributed with this repository. Filing data can be obtained from IDX's [Financial and Annual Reports page](https://www.idx.co.id/id/perusahaan-tercatat/laporan-keuangan-dan-tahunan/); the measured examples below refer to specific filing versions and may differ from later revisions.
+One BBCA filing is included in `data-test/BBCAXBRL.zip` for automated tests. The other six sampled filings are not distributed with this repository. Filing data can be obtained from IDX's [Financial and Annual Reports page](https://www.idx.co.id/id/perusahaan-tercatat/laporan-keuangan-dan-tahunan/); the measured examples below refer to specific filing versions and may differ from later revisions.
 
 The extraction contract that produces these rows lives in [EXTRACTION_METHODOLOGY.md](EXTRACTION_METHODOLOGY.md). This document describes the destination, not the journey.
 

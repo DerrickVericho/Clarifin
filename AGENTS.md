@@ -35,7 +35,7 @@ uv run ruff check src && uv run ruff format --check src
 
 1. **No issuer-specific logic.** Code in `src/` never hardcodes or branches on a ticker,
    issuer name, or a value from one particular filing. Examples in docstrings and comments
-   are generic. Tests and `data-sample/` may reference the sampled issuers; `docs/` may
+   are generic. Tests and `data-test/` may reference the sampled issuer; `docs/` may
    quote measured results.
 
 2. **Explicit types, no `Any`.** Every signature is annotated. Domain records use a
