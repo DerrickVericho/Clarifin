@@ -9,7 +9,6 @@ from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from extraction.errors import (
-    EXTRACTION_ERROR_STATUSES,
     EntryPointException,
     FilingValidationException,
     IngestFailedException,
@@ -23,7 +22,8 @@ from extraction.errors import (
 from extraction.router import router
 from extraction.validation import UploadLimits
 from main import app as production_app
-from shared.exceptions.errors import AppException
+from shared.exceptions.error_statuses import APP_ERROR_STATUSES
+from shared.exceptions.errors import AppException, UploadBodyLimitException
 from shared.exceptions.exception_handlers import (
     configure_exception_handlers,
     handle_app_exception,
@@ -53,7 +53,7 @@ def test_extraction_errors_have_app_base_and_http_mapping(
 ) -> None:
     assert isinstance(failure, AppException)
     app = FastAPI()
-    configure_exception_handlers(app, error_statuses=EXTRACTION_ERROR_STATUSES)
+    configure_exception_handlers(app)
     response = asyncio.run(
         handle_app_exception(Request({"type": "http", "app": app}), failure)
     )
@@ -67,15 +67,33 @@ def test_extraction_errors_have_app_base_and_http_mapping(
     }
 
 
-def test_registered_handler_accepts_another_domain_error() -> None:
+def test_shared_upload_body_error_has_http_mapping() -> None:
+    app = FastAPI()
+    configure_exception_handlers(app)
+    failure = UploadBodyLimitException()
+
+    response = asyncio.run(
+        handle_app_exception(Request({"type": "http", "app": app}), failure)
+    )
+
+    assert response.status_code == 413
+    assert json.loads(bytes(response.body))["error"] == {
+        "status_code": 413,
+        "code": "UPLOAD_LIMIT_EXCEEDED",
+        "message": "Upload exceeds the request size limit",
+    }
+
+
+def test_registered_handler_accepts_another_domain_error(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
     class OtherDomainError(AppException):
         code = "OTHER_CONFLICT"
         default_message = "Another domain rejected this request"
 
     app = FastAPI()
-    configure_exception_handlers(
-        app, error_statuses={**EXTRACTION_ERROR_STATUSES, OtherDomainError: 409}
-    )
+    monkeypatch.setitem(APP_ERROR_STATUSES, OtherDomainError.code, 409)
+    configure_exception_handlers(app)
 
     @app.get("/other")
     async def fail() -> None:
@@ -101,7 +119,7 @@ def test_unmapped_app_error_is_safe_500(caplog: pytest.LogCaptureFixture) -> Non
         default_message = "private failure"
 
     app = FastAPI()
-    configure_exception_handlers(app, error_statuses=EXTRACTION_ERROR_STATUSES)
+    configure_exception_handlers(app)
 
     @app.get("/unmapped")
     async def fail() -> None:
@@ -125,7 +143,7 @@ def test_unmapped_app_error_is_safe_500(caplog: pytest.LogCaptureFixture) -> Non
 
 def test_mapped_server_app_error_uses_safe_default_message() -> None:
     app = FastAPI()
-    configure_exception_handlers(app, error_statuses=EXTRACTION_ERROR_STATUSES)
+    configure_exception_handlers(app)
     response = asyncio.run(
         handle_app_exception(
             Request({"type": "http", "app": app}),
@@ -157,7 +175,7 @@ def test_production_app_registers_all_global_handlers() -> None:
 
 def test_framework_http_errors_have_shared_shape_and_preserve_headers() -> None:
     app = FastAPI()
-    configure_exception_handlers(app, error_statuses=EXTRACTION_ERROR_STATUSES)
+    configure_exception_handlers(app)
 
     not_found = asyncio.run(
         request(app, b"", content_type="", method="GET", path="/missing")
@@ -196,7 +214,7 @@ def test_framework_http_errors_have_shared_shape_and_preserve_headers() -> None:
 
 def test_request_validation_uses_shared_shape_without_echoing_input() -> None:
     app = FastAPI()
-    configure_exception_handlers(app, error_statuses=EXTRACTION_ERROR_STATUSES)
+    configure_exception_handlers(app)
     app.include_router(router)
 
     result = asyncio.run(upload(app, b"secret", field="wrong"))
@@ -213,7 +231,7 @@ def test_request_validation_uses_shared_shape_without_echoing_input() -> None:
 
 def test_malformed_multipart_uses_http_error_shape() -> None:
     app = FastAPI()
-    configure_exception_handlers(app, error_statuses=EXTRACTION_ERROR_STATUSES)
+    configure_exception_handlers(app)
     app.include_router(router)
 
     result = asyncio.run(
@@ -232,7 +250,7 @@ def test_unexpected_exception_response_is_safe(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     app = FastAPI()
-    configure_exception_handlers(app, error_statuses=EXTRACTION_ERROR_STATUSES)
+    configure_exception_handlers(app)
 
     @app.get("/broken")
     async def fail() -> None:
@@ -265,7 +283,7 @@ def test_upload_infrastructure_failure_uses_global_handler() -> None:
     app = FastAPI()
     app.state.db_sessions = None
     app.state.upload_limits = UploadLimits()
-    configure_exception_handlers(app, error_statuses=EXTRACTION_ERROR_STATUSES)
+    configure_exception_handlers(app)
     app.include_router(router)
 
     result = asyncio.run(upload(app, b"unread package"))

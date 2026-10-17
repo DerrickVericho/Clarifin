@@ -13,14 +13,16 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
-from extraction.errors import EXTRACTION_ERROR_STATUSES
-from extraction.middleware import UploadBodyLimitMiddleware
 from extraction.router import router
 from extraction.validation import UploadLimits
 from shared.config.db import DatabaseSettings, create_database_engine
 from shared.exceptions.exception_handlers import configure_exception_handlers
 from shared.logging import configure_logging
 from shared.middleware.logging_middleware import RequestLogMiddleware
+from shared.middleware.upload_body_limit import (
+    MULTIPART_OVERHEAD_BYTES,
+    UploadBodyLimitMiddleware,
+)
 
 
 @asynccontextmanager
@@ -33,6 +35,9 @@ async def lifespan(application: FastAPI) -> AsyncGenerator[None, None]:
     application.state.db_engine = engine
     application.state.db_sessions = async_sessionmaker(engine, expire_on_commit=False)
     application.state.upload_limits = limits
+    application.state.upload_body_max_bytes = (
+        limits.compressed_bytes + MULTIPART_OVERHEAD_BYTES
+    )
     try:
         yield
     finally:
@@ -42,8 +47,8 @@ async def lifespan(application: FastAPI) -> AsyncGenerator[None, None]:
 
 
 app = FastAPI(title="Clarifin", version="0.1.0", lifespan=lifespan)
-configure_exception_handlers(app, error_statuses=EXTRACTION_ERROR_STATUSES)
-app.add_middleware(UploadBodyLimitMiddleware)
+configure_exception_handlers(app)
+app.add_middleware(UploadBodyLimitMiddleware, path="/filings")
 app.add_middleware(RequestLogMiddleware)
 app.include_router(router)
 
