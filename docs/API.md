@@ -27,6 +27,8 @@ docker compose logs -f backend
 
 Content type: `multipart/form-data`. Send exactly one field named `file`, containing the original ZIP. No client-supplied issuer, quarter or fiscal year is needed: these are read from the DEI. The filename and declared media type are not trusted as proof of ZIP content.
 
+Download a filing from IDX's [Financial and Annual Reports page](https://www.idx.co.id/id/perusahaan-tercatat/laporan-keuangan-dan-tahunan/) and upload its original `inlineXBRL.zip`.
+
 ```powershell
 curl.exe -X POST http://127.0.0.1:8000/filings -F "file=@C:/path/inlineXBRL.zip;type=application/zip"
 ```

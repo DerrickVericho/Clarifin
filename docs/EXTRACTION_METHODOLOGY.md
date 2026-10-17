@@ -6,6 +6,8 @@ This document is written to be executed. Every step is mandatory unless marked o
 
 The reference implementation is [`notebook/extract_bbca.ipynb`](../notebook/extract_bbca.ipynb). Every count in this document was measured by running that notebook's functions over all seven sampled packages, not estimated.
 
+The sampled filing files are not included in the repository. Filing data can be obtained from IDX's [Financial and Annual Reports page](https://www.idx.co.id/id/perusahaan-tercatat/laporan-keuangan-dan-tahunan/). The measurements below describe the seven filing versions used for the regression tests; downloading a different version can produce different counts and digests. See the [local test layout](../README.md#filing-data-for-local-tests).
+
 ---
 
 ## 0. What this produces

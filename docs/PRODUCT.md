@@ -16,7 +16,7 @@ The MVP is two independent services. Each is useful without the other, which is 
 
 ### Service 1 — Ingest a filing
 
-**What the user does.** Uploads an issuer's `inlineXBRL.zip`, downloaded from IDX.
+**What the user does.** Downloads an issuer's `inlineXBRL.zip` from IDX's [Financial and Annual Reports page](https://www.idx.co.id/id/perusahaan-tercatat/laporan-keuangan-dan-tahunan/) and uploads it.
 
 **What the system does.** Parses it, normalises every reported figure, and stores it with full provenance. Governed end to end by [EXTRACTION_METHODOLOGY.md](EXTRACTION_METHODOLOGY.md).
 

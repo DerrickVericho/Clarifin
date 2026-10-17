@@ -4,6 +4,8 @@ What Clarifin's fact store holds, what each column means, and what real rows loo
 
 Written for two readers: a person deciding whether a number can be trusted, and an agent deciding which query to write. Every example below is a real row from a filing that was actually parsed — nothing here is invented.
 
+The sampled filings are not distributed with this repository. Filing data can be obtained from IDX's [Financial and Annual Reports page](https://www.idx.co.id/id/perusahaan-tercatat/laporan-keuangan-dan-tahunan/); the measured examples below refer to specific filing versions and may differ from later revisions.
+
 The extraction contract that produces these rows lives in [EXTRACTION_METHODOLOGY.md](EXTRACTION_METHODOLOGY.md). This document describes the destination, not the journey.
 
 The SQLAlchemy mappings for these four persisted tables are in `src/shared/models/financial_report.py`, using the shared declarative registry in `src/shared/models/base.py` so future table groups can have their own model files. They include database-generated IDs and timestamps; `Role` uses its actual composite primary key. Parser records stay in `src/extraction/parser/models.py`, and the stored filing result stays in `src/extraction/records.py`. `db/schema.sql` remains the authoritative DDL; the mappings do not create or migrate tables.
