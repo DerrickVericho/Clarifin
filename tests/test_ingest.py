@@ -21,9 +21,9 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from starlette.types import Message, Scope
 
-from extraction import repositories
 from extraction.parser.extract import extract_package
 from extraction.parser.models import ExtractedPackage
+from extraction.repositories import FilingRepository
 from extraction.router import router
 from extraction.schemas import IngestResult
 from extraction.services import ExtractionService
@@ -284,7 +284,9 @@ def test_api_insert_duplicate_revision_and_concurrent_duplicate() -> None:
                     revised.filing_id,
                 ) == Decimal(49765391000000)
             async with sessions(pool)() as session:
-                existing = await repositories.find_filing(session, first.source_sha256)
+                existing = await FilingRepository(sessions(pool)).find_filing(
+                    session, first.source_sha256
+                )
                 assert existing is not None and existing.status == "duplicate"
                 assert isinstance(existing.filing, StoredFilingRecord)
                 assert existing.filing.id == first.filing_id

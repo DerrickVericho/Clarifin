@@ -21,7 +21,7 @@ changing parser behaviour. Section numbers below refer to that document.
 | `router.py` | Inject `ExtractionService` and serialize its result | Validation rules, SQL |
 | `schemas.py` | Pydantic models for the filing success response | Logic |
 | `services.py` | Validate the multipart form, ingest the ZIP, shape child records and commit one transaction | Raw SQL |
-| `repositories.py` | SQL for the four tables. Methods name the fact returned, not a decision | HTTP, business rules, model definitions |
+| `repositories.py` | `FilingRepository` holds the session factory and SQL for the four tables; the service supplies each session. Methods name the fact returned, not a decision | HTTP, business rules, model definitions |
 
 This feature imports from `shared`; nothing in `shared` imports from here.
 `shared.exceptions.errors.AppException` is the HTTP-independent base for all Extraction errors.
