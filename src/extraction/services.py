@@ -76,7 +76,7 @@ class ExtractionService:
             form = await request.form()
             if len(form.multi_items()) != 1 or form.get("file") is not file:
                 raise InvalidUploadRequestException()
-            self._check_session(self.repository)
+            self._require_repository(self.repository)
 
             return await self.ingest_package(file.file)
         except AppException:
@@ -96,8 +96,7 @@ class ExtractionService:
 
     async def ingest_package(self, stream: BinaryIO) -> StoredFiling:
         """Validate, unpack, deduplicate, parse and persist one package."""
-        repository = self.repository
-        self._check_session(repository)
+        repository = self._require_repository(self.repository)
 
         with TemporaryDirectory(prefix="clarifin-ingest-") as temporary:
             directory = Path(temporary)
@@ -113,8 +112,7 @@ class ExtractionService:
 
     async def persist_package(self, package: ExtractedPackage) -> StoredFiling:
         """Commit a complete package or return its existing duplicate."""
-        repository = self.repository
-        self._check_session(repository)
+        repository = self._require_repository(self.repository)
 
         async with repository.sessions() as session, session.begin():
             filing_id = await repository.insert_filing(session, package.filing)
@@ -127,12 +125,15 @@ class ExtractionService:
             if filing_id is not None:
                 result = replace(result, status="ingested")
         return result
-    
+
     @staticmethod
-    def _check_session(repository: FilingRepository | None) -> None:
-        """Raise if the service is not configured for database access."""
+    def _require_repository(
+        repository: FilingRepository | None,
+    ) -> FilingRepository:
+        """Return the repository or raise if database access is unavailable."""
         if repository is None:
             raise OSError("Database session factory is unavailable")
+        return repository
 
 
 def shape_children(facts: Sequence[ParsedFact], filing_id: int) -> ChildRecords:
