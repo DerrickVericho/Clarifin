@@ -25,3 +25,16 @@ The tests extract it into a temporary directory, so CI needs no filing download.
 The seven-filing measurements in `docs/EXTRACTION_METHODOLOGY.md` are historical
 research results; only BBCA is an automated regression fixture. `data-sample/`
 remains ignored by Git and is not required to run the test suite.
+
+## Continuous integration
+
+`.github/workflows/ci.yml` runs Ruff, mypy and pytest with a disposable PostgreSQL
+service, then builds the backend Docker image without publishing it. It runs on pull
+requests to `main`, pushes to `main` or `feat/**`, and manual workflow runs. The
+checked-in BBCA archive makes the tests independent of local `data-sample/` files
+and live IDX downloads.
+
+To block merges until CI passes, protect `main` in GitHub and require the `tests`
+status check. Require a pull request as well if direct pushes to `main` should be
+blocked: a `push` workflow runs after the push, not before it. For a local check
+before pushing a branch, run the verification commands in [API.md](docs/API.md#verification).

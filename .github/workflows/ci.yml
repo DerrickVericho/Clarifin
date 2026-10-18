@@ -1,0 +1,52 @@
+name: Clarifin CI
+
+on:
+  push:
+    branches:
+      - main
+      - "feat/**"
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: postgresql://clarifin_ci:clarifin_ci@127.0.0.1:5432/clarifin_ci
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_DB: clarifin_ci
+          POSTGRES_USER: clarifin_ci
+          POSTGRES_PASSWORD: clarifin_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U clarifin_ci -d clarifin_ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+      - name: Set up Python and uv
+        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          python-version: "3.12"
+      - name: Install locked dependencies
+        run: uv sync --frozen
+      - name: Check code with Ruff
+        run: uv run --frozen ruff check src tests
+      - name: Check formatting with Ruff
+        run: uv run --frozen ruff format --check src tests
+      - name: Type check with mypy
+        run: uv run --frozen mypy src
+      - name: Run tests against PostgreSQL
+        run: uv run --frozen pytest -q

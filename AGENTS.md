@@ -89,7 +89,7 @@ uv run ruff check src && uv run ruff format --check src
 
 - Conventional Commits: `feat:`, `fix:`, `refactor:`, `test:`, `docs:`, `chore:`.
 - Commit each completed step. Do not leave working code uncommitted.
-- Never commit on main branch, always use or create alternative branch
+- Never commit on `main`.
 - Never commit `.env` or any secret.
 
 ## Definition of done
@@ -102,6 +102,8 @@ uv run ruff check src && uv run ruff format --check src
 errors, and refactoring that keeps behaviour unchanged.
 
 **Stop and ask** (architectural decisions):
+- If a branch change is needed, ask the user to create or select and check out the
+  branch. Agents do not create or switch branches; wait for the user's confirmation.
 - Adding or removing a dependency
 - Changing `db/schema.sql`
 - Adding a feature package or layer, or changing the import direction
