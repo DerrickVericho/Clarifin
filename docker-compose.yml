@@ -1,6 +1,24 @@
 name: clarifin
 
 services:
+  nginx:
+    image: nginx:1.30.6-alpine
+    restart: unless-stopped
+
+    ports:
+      - "127.0.0.1:${NGINX_PORT:-8080}:80"
+
+    volumes:
+      - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
+      - ./nginx/conf.d:/etc/nginx/conf.d:ro
+
+    networks:
+      - clarifin
+
+    depends_on:
+      backend:
+        condition: service_healthy
+
   backend:
     build:
       context: .
@@ -9,6 +27,7 @@ services:
     container_name: clarifin-backend
     restart: unless-stopped
     init: true
+    command: ["uvicorn", "main:app", "--app-dir", "/app/src", "--host", "0.0.0.0", "--port", "8000", "--root-path", "/api"]
 
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-clarifin}
@@ -24,9 +43,6 @@ services:
       UPLOAD_MAX_UNCOMPRESSED_BYTES: ${UPLOAD_MAX_UNCOMPRESSED_BYTES:-209715200}
       UPLOAD_MAX_FILE_BYTES: ${UPLOAD_MAX_FILE_BYTES:-26214400}
       UPLOAD_MAX_FILES: ${UPLOAD_MAX_FILES:-200}
-
-    ports:
-      - "127.0.0.1:${BACKEND_PORT:-8000}:8000"
 
     networks:
       - clarifin

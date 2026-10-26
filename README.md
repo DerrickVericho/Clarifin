@@ -12,7 +12,7 @@ Copy-Item .env.example .env
 docker compose up -d --build
 ```
 
-Open `http://127.0.0.1:8000/docs` after both containers become healthy.
+Open `http://127.0.0.1:8080/api/docs` after the containers become healthy.
 
 ## Filing data for tests
 

@@ -10,13 +10,15 @@ docker compose up -d --build
 docker compose ps
 ```
 
-Interactive OpenAPI documentation is available at `http://127.0.0.1:8000/docs`. `GET /health` reports process liveness; `GET /health/db` executes `SELECT 1` and returns 200 when ready or 503 when PostgreSQL is unavailable.
+Interactive OpenAPI documentation is available through Nginx at `http://127.0.0.1:8080/api/docs`. `GET /health` reports process liveness; `GET /health/db` executes `SELECT 1` and returns 200 when ready or 503 when PostgreSQL is unavailable.
+
+The Nginx container listens at `http://127.0.0.1:8080` by default; set `NGINX_PORT` to change its local host port. It routes `/api/` to the backend after removing that prefix, so `/api/health` reaches backend `/health` and `/api/filings` reaches backend `/filings`. The backend uses `/api` as its ASGI root path so the interactive docs load their OpenAPI schema through the proxy. The `/` route expects a future `frontend` service listening on port 80 on the same Compose network; until then it returns 502 without preventing Nginx from starting. The current proxy is local HTTP only.
 
 ## Logging
 
 Application logs are newline-delimited JSON on stdout. Set `APP_ENV=DEV` for DEBUG logs or `APP_ENV=PROD` for INFO logs; both modes use the same JSON fields. Each HTTP request has one `request_completed` event with `request_id`, `client_ip`, method, path, status code and duration in milliseconds. Other logs emitted while handling that request carry its `request_id` and `client_ip`. The response includes `X-Request-ID`; a client-supplied value is accepted only when it contains 1–64 ASCII letters, digits, dots, underscores or hyphens. Otherwise the server generates one. `client_ip` comes from the ASGI connection address; deployments must explicitly configure trusted proxies before relying on forwarded addresses. Request bodies and query strings are not logged.
 
-The backend runs entirely inside the `backend` container and connects to Postgres through the Compose network. Use `BACKEND_PORT` in `.env` to change the host port; the container continues to listen on port 8000. Rebuild after source or dependency changes:
+The backend listens on port 8000 only inside the Compose network; no backend port is published to the host. Nginx reaches it by the `backend` service name. Nginx mounts `nginx/nginx.conf` and `nginx/conf.d/` read-only. Rebuild after source or dependency changes:
 
 ```powershell
 docker compose up -d --build backend
@@ -30,8 +32,10 @@ Content type: `multipart/form-data`. Send exactly one field named `file`, contai
 Download a filing from IDX's [Financial and Annual Reports page](https://www.idx.co.id/id/perusahaan-tercatat/laporan-keuangan-dan-tahunan/) and upload its original `inlineXBRL.zip`.
 
 ```powershell
-curl.exe -X POST http://127.0.0.1:8000/filings -F "file=@C:/path/inlineXBRL.zip;type=application/zip"
+curl.exe -X POST http://127.0.0.1:8080/api/filings -F "file=@C:/path/inlineXBRL.zip;type=application/zip"
 ```
+
+The proxy accepts bodies up to 26 MiB; increase that ceiling alongside application upload limits if those limits change.
 
 An archive may contain role HTML files at its root or inside one wrapper directory. It must contain exactly one `1000000.html`. All files must belong to that one flat package. Other file types, duplicate paths, deeper or mixed layouts, encrypted archives, links, special files, absolute paths and traversal paths are rejected.
 
@@ -82,7 +86,7 @@ Missing/incorrect `file` fields return 422 with `REQUEST_VALIDATION_ERROR` and s
 
 ## Limits
 
-All settings are positive integers, loaded at startup:
+All settings are positive integers, loaded at startup. Every environment variable the application reads is declared in `src/shared/config/settings.py`, grouped as `AppSettings`, `DatabaseSettings` and `UploadSettings`; each field is named after its variable. That module is also the only place `.env` is loaded; a variable set in the process environment overrides the file. `UploadSettings` holds the ceilings below and their defaults:
 
 | Environment variable | Default |
 |---|---|
