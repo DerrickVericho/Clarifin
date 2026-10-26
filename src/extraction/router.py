@@ -9,7 +9,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from extraction.schemas import IngestResult
 from extraction.services import ExtractionService
-from extraction.validation import UploadLimits
+from shared.config.settings import UploadSettings
 from shared.exceptions.exception_handlers import ExceptionResponse
 
 router = APIRouter()
@@ -21,10 +21,11 @@ def get_extraction_service(request: Request) -> ExtractionService:
         async_sessionmaker[AsyncSession] | None,
         getattr(request.app.state, "db_sessions", None),
     )
+    # Read lazily: an eager default would reparse `.env` on every request.
     limits = cast(
-        UploadLimits, getattr(request.app.state, "upload_limits", UploadLimits())
+        UploadSettings | None, getattr(request.app.state, "upload_limits", None)
     )
-    return ExtractionService(sessions, limits)
+    return ExtractionService(sessions, limits or UploadSettings())
 
 
 @router.post(

@@ -2,11 +2,9 @@
 
 from __future__ import annotations
 
-import os
 import re
 import stat
 import zlib
-from dataclasses import dataclass
 from pathlib import Path, PurePosixPath
 from typing import BinaryIO
 from zipfile import BadZipFile, ZipFile, ZipInfo
@@ -16,43 +14,7 @@ from extraction.errors import (
     UploadLimitException,
     ValidationException,
 )
-
-
-@dataclass(frozen=True, slots=True)
-class UploadLimits:
-    """Resource ceilings applied before and during ZIP extraction."""
-
-    compressed_bytes: int = 25 * 1024 * 1024
-    uncompressed_bytes: int = 200 * 1024 * 1024
-    single_file_bytes: int = 25 * 1024 * 1024
-    max_files: int = 200
-
-    @classmethod
-    def from_environment(cls) -> UploadLimits:
-        """Load positive upload ceilings from environment variables."""
-        names = (
-            "UPLOAD_MAX_BYTES",
-            "UPLOAD_MAX_UNCOMPRESSED_BYTES",
-            "UPLOAD_MAX_FILE_BYTES",
-            "UPLOAD_MAX_FILES",
-        )
-        defaults = cls()
-        values = tuple(
-            int(os.environ.get(name, str(default)))
-            for name, default in zip(
-                names,
-                (
-                    defaults.compressed_bytes,
-                    defaults.uncompressed_bytes,
-                    defaults.single_file_bytes,
-                    defaults.max_files,
-                ),
-                strict=True,
-            )
-        )
-        if any(value < 1 for value in values):
-            raise ValueError("Upload limits must be positive integers")
-        return cls(*values)
+from shared.config.settings import UploadSettings
 
 
 def _member_path(member: ZipInfo) -> PurePosixPath:
@@ -80,18 +42,18 @@ def _member_path(member: ZipInfo) -> PurePosixPath:
 
 
 def validate_and_extract(
-    stream: BinaryIO, destination: Path, limits: UploadLimits
+    stream: BinaryIO, destination: Path, limits: UploadSettings
 ) -> Path:
     """Validate all members, then safely extract one flat filing package."""
 
     stream.seek(0, 2)
-    if stream.tell() > limits.compressed_bytes:
+    if stream.tell() > limits.upload_max_bytes:
         raise UploadLimitException("ZIP upload exceeds the compressed size limit")
     stream.seek(0)
     try:
         with ZipFile(stream) as archive:
             members = archive.infolist()
-            if len(members) > limits.max_files:
+            if len(members) > limits.upload_max_files:
                 raise UploadLimitException("Archive contains too many entries")
             files: list[tuple[ZipInfo, PurePosixPath]] = []
             seen: set[str] = set()
@@ -110,8 +72,8 @@ def validate_and_extract(
                 seen.add(key)
                 total += member.file_size
                 if (
-                    member.file_size > limits.single_file_bytes
-                    or total > limits.uncompressed_bytes
+                    member.file_size > limits.upload_max_file_bytes
+                    or total > limits.upload_max_uncompressed_bytes
                 ):
                     raise UploadLimitException(
                         "Archive exceeds the extracted size limit"
@@ -141,8 +103,8 @@ def validate_and_extract(
                         count += len(chunk)
                         written += len(chunk)
                         if (
-                            count > limits.single_file_bytes
-                            or written > limits.uncompressed_bytes
+                            count > limits.upload_max_file_bytes
+                            or written > limits.upload_max_uncompressed_bytes
                         ):
                             raise UploadLimitException(
                                 "Extracted content exceeds its size limit"

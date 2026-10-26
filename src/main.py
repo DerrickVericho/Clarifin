@@ -2,7 +2,6 @@
 
 from __future__ import annotations
 
-import os
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 from typing import cast
@@ -14,8 +13,8 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
 from extraction.router import router
-from extraction.validation import UploadLimits
-from shared.config.db import DatabaseSettings, create_database_engine
+from shared.config.db import create_database_engine
+from shared.config.settings import AppSettings, DatabaseSettings, UploadSettings
 from shared.exceptions.exception_handlers import configure_exception_handlers
 from shared.logging import configure_logging
 from shared.middleware.logging_middleware import RequestLogMiddleware
@@ -28,15 +27,14 @@ from shared.middleware.upload_body_limit import (
 @asynccontextmanager
 async def lifespan(application: FastAPI) -> AsyncGenerator[None, None]:
     """Create and dispose the async database engine with the application."""
-    configure_logging(os.environ.get("APP_ENV", "DEV"))
-    settings = DatabaseSettings.from_environment()
-    limits = UploadLimits.from_environment()
-    engine = await create_database_engine(settings)
+    configure_logging(AppSettings().app_env)
+    limits = UploadSettings()
+    engine = await create_database_engine(DatabaseSettings())
     application.state.db_engine = engine
     application.state.db_sessions = async_sessionmaker(engine, expire_on_commit=False)
     application.state.upload_limits = limits
     application.state.upload_body_max_bytes = (
-        limits.compressed_bytes + MULTIPART_OVERHEAD_BYTES
+        limits.upload_max_bytes + MULTIPART_OVERHEAD_BYTES
     )
     try:
         yield

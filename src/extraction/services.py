@@ -28,7 +28,8 @@ from extraction.parser.hashing import package_sha256
 from extraction.parser.models import ExtractedPackage, ParsedFact
 from extraction.records import ChildRecords, StoredFiling
 from extraction.repositories import FilingRepository
-from extraction.validation import UploadLimits, validate_and_extract
+from extraction.validation import validate_and_extract
+from shared.config.settings import UploadSettings
 from shared.exceptions.errors import AppException
 from shared.models.financial_report import Disclosure, Fact, Role
 
@@ -64,7 +65,7 @@ class ExtractionService:
     def __init__(
         self,
         sessions: async_sessionmaker[AsyncSession] | None,
-        limits: UploadLimits,
+        limits: UploadSettings,
     ) -> None:
         """Keep resources for the ingestion flow."""
         self.repository = FilingRepository(sessions) if sessions is not None else None

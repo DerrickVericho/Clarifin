@@ -30,7 +30,8 @@ uses stable error codes without importing this feature. The global handlers
 and error response schema live in `shared.exceptions.exception_handlers`; the shared upload
 middleware uses its response builder directly before FastAPI's handler can run.
 The shared middleware owns the raw request-body limit and its error type; this feature
-still owns ZIP limits and validation after the upload is accepted.
+still enforces the ZIP limits after the upload is accepted. The limit values come from
+`shared.config.settings.UploadSettings`, the one place configuration is read.
 Multipart form validation belongs to `ExtractionService.ingest_upload`; `validation.py`
 checks the ZIP's content, paths and resource limits after the upload is accepted.
 Only SQLAlchemy table mappings live in `shared/models/financial_report.py`.

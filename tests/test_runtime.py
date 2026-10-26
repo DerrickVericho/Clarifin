@@ -6,7 +6,8 @@ from urllib.parse import urlsplit
 import pytest
 
 from main import app, lifespan
-from shared.config.db import DatabaseSettings, create_database_engine
+from shared.config.db import create_database_engine
+from shared.config.settings import AppSettings, DatabaseSettings
 from tests.test_ingest import request
 
 
@@ -34,18 +35,18 @@ def test_application_lifespan_health_and_pool_closure() -> None:
     asyncio.run(scenario())
 
 
-def test_database_environment_validation(monkeypatch: pytest.MonkeyPatch) -> None:
-    monkeypatch.delenv("DATABASE_URL", raising=False)
-    monkeypatch.setenv("POSTGRES_USER", "test user")
-    monkeypatch.setenv("POSTGRES_PASSWORD", "test:@password")
-    settings = DatabaseSettings.from_environment()
-    assert urlsplit(settings.dsn).username == "test%20user"
-    assert "test%3A%40password" in settings.dsn
+def test_settings_read_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("DATABASE_URL", "postgresql://placeholder/placeholder")
-    assert (
-        DatabaseSettings.from_environment().dsn
-        == "postgresql://placeholder/placeholder"
+    assert DatabaseSettings().database_dsn == "postgresql://placeholder/placeholder"
+
+    components = DatabaseSettings(
+        database_url=None,
+        postgres_user="test user",
+        postgres_password="test:@password",
     )
+    assert urlsplit(components.database_dsn).username == "test%20user"
+    assert "test%3A%40password" in components.database_dsn
+
     for name, value in (
         ("DB_POOL_MIN_SIZE", "-1"),
         ("DB_POOL_MAX_SIZE", "0"),
@@ -55,13 +56,21 @@ def test_database_environment_validation(monkeypatch: pytest.MonkeyPatch) -> Non
         with monkeypatch.context() as context:
             context.setenv(name, value)
             with pytest.raises(ValueError):
-                DatabaseSettings.from_environment()
+                DatabaseSettings()
+
+    monkeypatch.setenv("APP_ENV", "PROD")
+    assert AppSettings().app_env == "PROD"
+    monkeypatch.setenv("APP_ENV", "invalid")
+    with pytest.raises(ValueError):
+        AppSettings()
 
 
 def test_database_engine_uses_asyncpg_without_connecting() -> None:
     async def scenario() -> None:
         engine = await create_database_engine(
-            DatabaseSettings(dsn="postgresql://user:pass@127.0.0.1/db")
+            DatabaseSettings(
+                database_url="postgresql://user:pass@127.0.0.1/db", db_pool_min_size=0
+            )
         )
         try:
             assert engine.dialect.is_async

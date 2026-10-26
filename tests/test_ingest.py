@@ -27,9 +27,9 @@ from extraction.repositories import FilingRepository
 from extraction.router import router
 from extraction.schemas import IngestResult
 from extraction.services import ExtractionService
-from extraction.validation import UploadLimits
 from extraction.validation import validate_and_extract as real_validate_and_extract
-from shared.config.db import DatabaseSettings, create_database_engine
+from shared.config.db import create_database_engine
+from shared.config.settings import DatabaseSettings, UploadSettings
 from shared.exceptions.exception_handlers import configure_exception_handlers
 from shared.middleware.upload_body_limit import (
     MULTIPART_OVERHEAD_BYTES,
@@ -48,8 +48,9 @@ async def database() -> AsyncIterator[AsyncEngine]:
     Yields:
         Engine with one connection and temporary copies of the authoritative tables.
     """
-    settings = replace(DatabaseSettings.from_environment(), min_size=0, max_size=1)
-    engine = await create_database_engine(settings)
+    engine = await create_database_engine(
+        DatabaseSettings(db_pool_min_size=0, db_pool_max_size=1)
+    )
     try:
         async with raw_connection(engine) as connection:
             # Temporary tables shadow public tables and vanish when this session closes.
@@ -195,7 +196,7 @@ async def upload(app: FastAPI, archive: bytes, *, field: str = "file") -> HTTPRe
     )
 
 
-def application(engine: AsyncEngine, limits: UploadLimits | None = None) -> FastAPI:
+def application(engine: AsyncEngine, limits: UploadSettings | None = None) -> FastAPI:
     """Build the production upload boundary with real database state.
 
     Args:
@@ -206,9 +207,9 @@ def application(engine: AsyncEngine, limits: UploadLimits | None = None) -> Fast
     """
     app = FastAPI()
     app.state.db_sessions = sessions(engine)
-    app.state.upload_limits = limits or UploadLimits()
+    app.state.upload_limits = limits or UploadSettings()
     app.state.upload_body_max_bytes = (
-        app.state.upload_limits.compressed_bytes + MULTIPART_OVERHEAD_BYTES
+        app.state.upload_limits.upload_max_bytes + MULTIPART_OVERHEAD_BYTES
     )
     configure_exception_handlers(app)
     app.add_middleware(UploadBodyLimitMiddleware, path="/filings")
@@ -317,15 +318,15 @@ def test_constraint_failure_rolls_back_all_four_tables(
         broken = replace(original, facts=tuple(facts))
         async with database() as pool:
             with pytest.raises(DBAPIError):
-                await ExtractionService(sessions(pool), UploadLimits()).persist_package(
-                    broken
-                )
+                await ExtractionService(
+                    sessions(pool), UploadSettings()
+                ).persist_package(broken)
             async with raw_connection(pool) as connection:
                 for table in ("filing", "role", "fact", "disclosure"):
                     assert (
                         await connection.fetchval(f"SELECT count(*) FROM {table}") == 0
                     )
-            service = ExtractionService(sessions(pool), UploadLimits())
+            service = ExtractionService(sessions(pool), UploadSettings())
             result = await service.persist_package(original)
             assert result.status == "ingested"
             assert (await service.persist_package(original)).status == "duplicate"
@@ -373,7 +374,7 @@ def test_api_exceptions_limits_warnings_and_cleanup(
             rejected = await upload(app, invalid_filing.getvalue())
             assert rejected.status == 422
             assert json.loads(rejected.body)["error"]["code"] == "INVALID_FILING"
-            small = application(pool, UploadLimits(compressed_bytes=10))
+            small = application(pool, UploadSettings(upload_max_bytes=10))
             limited_zip = await upload(small, package_zip())
             assert limited_zip.status == 413
             assert (
@@ -392,14 +393,14 @@ def test_api_exceptions_limits_warnings_and_cleanup(
                 original, filing=replace(original.filing, warnings=("example warning",))
             )
             assert (
-                await ExtractionService(sessions(pool), UploadLimits()).persist_package(
-                    warning_package
-                )
+                await ExtractionService(
+                    sessions(pool), UploadSettings()
+                ).persist_package(warning_package)
             ).warnings == ("example warning",)
             assert (
-                await ExtractionService(sessions(pool), UploadLimits()).ingest_package(
-                    BytesIO(package_zip())
-                )
+                await ExtractionService(
+                    sessions(pool), UploadSettings()
+                ).ingest_package(BytesIO(package_zip()))
             ).warnings == ("example warning",)
             assert not list(tmp_path.glob("clarifin-ingest-*"))
         app.state.db_sessions = None
@@ -468,7 +469,7 @@ def test_cancelled_ingest_waits_for_worker_and_cleans_up(
     started, release, finished = Event(), Event(), Event()
 
     def slow_validation(
-        stream: BinaryIO, destination: Path, limits: UploadLimits
+        stream: BinaryIO, destination: Path, limits: UploadSettings
     ) -> Path:
         """Keep archive work in flight while its caller is cancelled.
 
@@ -493,7 +494,7 @@ def test_cancelled_ingest_waits_for_worker_and_cleans_up(
     async def scenario() -> None:
         async with database() as pool:
             task = asyncio.create_task(
-                ExtractionService(sessions(pool), UploadLimits()).ingest_package(
+                ExtractionService(sessions(pool), UploadSettings()).ingest_package(
                     BytesIO(package_zip())
                 )
             )

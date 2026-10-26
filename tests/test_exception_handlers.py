@@ -20,8 +20,8 @@ from extraction.errors import (
     ValidationException,
 )
 from extraction.router import router
-from extraction.validation import UploadLimits
 from main import app as production_app
+from shared.config.settings import UploadSettings
 from shared.exceptions.error_statuses import APP_ERROR_STATUSES
 from shared.exceptions.errors import AppException, UploadBodyLimitException
 from shared.exceptions.exception_handlers import (
@@ -282,7 +282,7 @@ def test_unexpected_exception_response_is_safe(
 def test_upload_infrastructure_failure_uses_global_handler() -> None:
     app = FastAPI()
     app.state.db_sessions = None
-    app.state.upload_limits = UploadLimits()
+    app.state.upload_limits = UploadSettings()
     configure_exception_handlers(app)
     app.include_router(router)
 
