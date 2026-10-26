@@ -18,9 +18,9 @@ changing parser behaviour. Section numbers below refer to that document.
 | `errors.py` | Extraction-specific `AppException` classes, safe messages and HTTP status mapping | Database, response serialization |
 | `validation.py` | Validate ZIP safety, enforce limits and extract a flat package | Filing parsing, database, HTTP |
 | `records.py` | Typed persistence inputs and stored result | HTTP serialization |
-| `router.py` | Inject `ExtractionService` and serialize its result | Validation rules, SQL |
+| `router.py` | Inject `ExtractionService`, check the multipart request carries one `file` field, close the upload and serialize the result | ZIP and filing rules, SQL |
 | `schemas.py` | Pydantic models for the filing success response | Logic |
-| `services.py` | Validate the multipart form, ingest the ZIP, shape child records and commit one transaction | Raw SQL |
+| `services.py` | Ingest the ZIP stream, translate infrastructure failures, shape child records and commit one transaction | HTTP, raw SQL |
 | `repositories.py` | `FilingRepository` holds the session factory and SQL for the four tables; the service supplies each session. Methods name the fact returned, not a decision | HTTP, business rules, model definitions |
 
 This feature imports from `shared`; nothing in `shared` imports from here.
@@ -32,8 +32,12 @@ middleware uses its response builder directly before FastAPI's handler can run.
 The shared middleware owns the raw request-body limit and its error type; this feature
 still enforces the ZIP limits after the upload is accepted. The limit values come from
 `shared.config.settings.UploadSettings`, the one place configuration is read.
-Multipart form validation belongs to `ExtractionService.ingest_upload`; `validation.py`
-checks the ZIP's content, paths and resource limits after the upload is accepted.
+Multipart form validation belongs to `router.py`, the only module here that touches HTTP;
+`validation.py` checks the ZIP's content, paths and resource limits after the upload is
+accepted. The router also rejects the upload with `IngestUnavailableException` when the
+application has no database session factory, after the multipart check so that a
+malformed request still answers 422. `ExtractionService` therefore always owns a
+repository and never signals missing infrastructure through an I/O error.
 Only SQLAlchemy table mappings live in `shared/models/financial_report.py`.
 Parser records stay in `parser/models.py`, persistence records in `records.py`,
 and HTTP schemas in `schemas.py`.

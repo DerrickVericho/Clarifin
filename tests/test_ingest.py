@@ -406,7 +406,10 @@ def test_api_exceptions_limits_warnings_and_cleanup(
         app.state.db_sessions = None
         unavailable = await upload(app, package_zip())
         assert unavailable.status == 503
+        assert json.loads(unavailable.body)["error"]["code"] == "SERVICE_UNAVAILABLE"
         assert b"password" not in unavailable.body
+        # Request errors still answer before availability, even with no database.
+        assert (await upload(app, package_zip(), field="wrong")).status == 422
         assert not list(tmp_path.glob("clarifin-ingest-*"))
 
     asyncio.run(scenario())
