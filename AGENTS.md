@@ -25,6 +25,7 @@ silently let code and documentation diverge.
 
 ```bash
 uv sync                                  # install, including dev tools
+git config core.hooksPath .githooks      # once per clone: run the CI checks before each push
 docker compose up -d db                  # Postgres on 127.0.0.1:${POSTGRES_PORT}
 uv run pytest                            # needs the db container running
 uv run mypy src
