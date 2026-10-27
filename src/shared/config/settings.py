@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from functools import lru_cache
 from typing import Literal
 from urllib.parse import quote
 
@@ -67,3 +68,21 @@ class UploadSettings(_EnvSettings):
     upload_max_uncompressed_bytes: PositiveInt = 200 * 1024 * 1024
     upload_max_file_bytes: PositiveInt = 25 * 1024 * 1024
     upload_max_files: PositiveInt = 200
+
+
+@lru_cache
+def get_app_settings() -> AppSettings:
+    """Read application settings once per process."""
+    return AppSettings()
+
+
+@lru_cache
+def get_database_settings() -> DatabaseSettings:
+    """Read database settings once per process."""
+    return DatabaseSettings()
+
+
+@lru_cache
+def get_upload_settings() -> UploadSettings:
+    """Read upload limits once per process."""
+    return UploadSettings()

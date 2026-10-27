@@ -7,7 +7,14 @@ import pytest
 
 from main import app, lifespan
 from shared.config.db import create_database_engine
-from shared.config.settings import AppSettings, DatabaseSettings
+from shared.config.settings import (
+    AppSettings,
+    DatabaseSettings,
+    get_app_settings,
+    get_database_settings,
+    get_upload_settings,
+)
+from shared.middleware.upload_body_limit import UploadBodyLimitMiddleware
 from tests.test_ingest import request
 
 
@@ -23,7 +30,8 @@ def test_application_lifespan_health_and_pool_closure() -> None:
                 )
             ).status == 200
             schema = app.openapi()
-            assert "/filings" in schema["paths"]
+            assert "/v1/filings" in schema["paths"]
+            assert "/filings" not in schema["paths"]
             assert "ExceptionResponse" in schema["components"]["schemas"]
             assert "ExceptionDetail" in schema["components"]["schemas"]
             assert "ErrorResponse" not in schema["components"]["schemas"]
@@ -33,6 +41,17 @@ def test_application_lifespan_health_and_pool_closure() -> None:
         ).status == 503
 
     asyncio.run(scenario())
+
+
+def test_upload_limit_guards_the_versioned_filings_route() -> None:
+    limiter = next(m for m in app.user_middleware if m.cls is UploadBodyLimitMiddleware)
+    assert limiter.kwargs["path"] == "/v1/filings"
+
+
+def test_settings_getters_read_the_environment_once() -> None:
+    assert get_app_settings() is get_app_settings()
+    assert get_database_settings() is get_database_settings()
+    assert get_upload_settings() is get_upload_settings()
 
 
 def test_settings_read_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:

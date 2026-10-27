@@ -10,7 +10,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from extraction.errors import IngestUnavailableException, InvalidUploadRequestException
 from extraction.schemas import IngestResult
 from extraction.services import ExtractionService
-from shared.config.settings import UploadSettings
+from shared.config.settings import UploadSettings, get_upload_settings
 from shared.exceptions.exception_handlers import ExceptionResponse
 
 router = APIRouter()
@@ -23,15 +23,12 @@ def get_extraction_service(request: Request) -> ExtractionService | None:
         getattr(request.app.state, "db_sessions", None),
     )
     if sessions is None:
-        # Returning None keeps request validation ahead of availability:
-        # raising here would answer a malformed request with 503 instead of 422.
         return None
 
-    # Read lazily: an eager default would reparse `.env` on every request.
     limits = cast(
         UploadSettings | None, getattr(request.app.state, "upload_limits", None)
     )
-    return ExtractionService(sessions, limits or UploadSettings())
+    return ExtractionService(sessions, limits or get_upload_settings())
 
 
 @router.post(

@@ -12,7 +12,7 @@ docker compose ps
 
 Interactive OpenAPI documentation is available through Nginx at `http://127.0.0.1:8080/api/docs`. `GET /health` reports process liveness; `GET /health/db` executes `SELECT 1` and returns 200 when ready or 503 when PostgreSQL is unavailable.
 
-The Nginx container listens at `http://127.0.0.1:8080` by default; set `NGINX_PORT` to change its local host port. It routes `/api/` to the backend after removing that prefix, so `/api/health` reaches backend `/health` and `/api/filings` reaches backend `/filings`. The backend uses `/api` as its ASGI root path so the interactive docs load their OpenAPI schema through the proxy. The `/` route expects a future `frontend` service listening on port 80 on the same Compose network; until then it returns 502 without preventing Nginx from starting. The current proxy is local HTTP only.
+The Nginx container listens at `http://127.0.0.1:8080` by default; set `NGINX_PORT` to change its local host port. It routes `/api/` to the backend after removing that prefix, so `/api/health` reaches backend `/health` and `/api/v1/filings` reaches backend `/v1/filings`. Feature endpoints are versioned under `/v1`, which `main.py` applies when it includes each feature router; `/health` and `/health/db` stay unversioned because container health checks call them. The backend uses `/api` as its ASGI root path so the interactive docs load their OpenAPI schema through the proxy. The `/` route expects a future `frontend` service listening on port 80 on the same Compose network; until then it returns 502 without preventing Nginx from starting. The current proxy is local HTTP only.
 
 ## Logging
 
@@ -25,14 +25,14 @@ docker compose up -d --build backend
 docker compose logs -f backend
 ```
 
-## POST /filings
+## POST /v1/filings
 
 Content type: `multipart/form-data`. Send exactly one field named `file`, containing the original ZIP. No client-supplied issuer, quarter or fiscal year is needed: these are read from the DEI. The filename and declared media type are not trusted as proof of ZIP content.
 
 Download a filing from IDX's [Financial and Annual Reports page](https://www.idx.co.id/id/perusahaan-tercatat/laporan-keuangan-dan-tahunan/) and upload its original `inlineXBRL.zip`.
 
 ```powershell
-curl.exe -X POST http://127.0.0.1:8080/api/filings -F "file=@C:/path/inlineXBRL.zip;type=application/zip"
+curl.exe -X POST http://127.0.0.1:8080/api/v1/filings -F "file=@C:/path/inlineXBRL.zip;type=application/zip"
 ```
 
 The proxy accepts bodies up to 26 MiB; increase that ceiling alongside application upload limits if those limits change.
@@ -86,7 +86,7 @@ Missing/incorrect `file` fields return 422 with `REQUEST_VALIDATION_ERROR` and s
 
 ## Limits
 
-All settings are positive integers, loaded at startup. Every environment variable the application reads is declared in `src/shared/config/settings.py`, grouped as `AppSettings`, `DatabaseSettings` and `UploadSettings`; each field is named after its variable. That module is also the only place `.env` is loaded; a variable set in the process environment overrides the file. `UploadSettings` holds the ceilings below and their defaults:
+All settings are positive integers, loaded at startup. Every environment variable the application reads is declared in `src/shared/config/settings.py`, grouped as `AppSettings`, `DatabaseSettings` and `UploadSettings`; each field is named after its variable. The application reads each group through its `get_*_settings()` function, cached with `functools.lru_cache`, so `.env` is parsed once per process; a test that changes the environment constructs the settings class directly. That module is also the only place `.env` is loaded; a variable set in the process environment overrides the file. `UploadSettings` holds the ceilings below and their defaults:
 
 | Environment variable | Default |
 |---|---|
@@ -95,7 +95,7 @@ All settings are positive integers, loaded at startup. Every environment variabl
 | `UPLOAD_MAX_FILE_BYTES` | 26,214,400 bytes (25 MiB per extracted file) |
 | `UPLOAD_MAX_FILES` | 200 archive entries, including directories |
 
-The shared ASGI upload middleware caps the whole request to `UPLOAD_MAX_BYTES + 65,536` bytes for multipart overhead before multipart parsing, including requests without Content-Length. The application configures it for `POST /filings` and derives its byte ceiling from the Extraction upload limits at startup. This caps storage per request; deployments should independently configure request timeouts and concurrent-request limits.
+The shared ASGI upload middleware caps the whole request to `UPLOAD_MAX_BYTES + 65,536` bytes for multipart overhead before multipart parsing, including requests without Content-Length. The application configures it for `POST /v1/filings`, built from the same prefix and route constant as the endpoint, and derives its byte ceiling from the Extraction upload limits at startup. This caps storage per request; deployments should independently configure request timeouts and concurrent-request limits.
 
 Bulk uploads and background jobs are outside this endpoint's contract.
 

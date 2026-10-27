@@ -2,7 +2,7 @@
 
 ---
 
-Upload IDX XBRL filings with `POST /filings`; parsing and persistence are deterministic.
+Upload IDX XBRL filings with `POST /v1/filings`; parsing and persistence are deterministic.
 See [API setup and usage](docs/API.md) and [product scope](docs/PRODUCT.md).
 
 Run the backend and PostgreSQL without a local Python process:
