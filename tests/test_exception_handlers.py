@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 
 import pytest
 from fastapi import FastAPI, HTTPException, Request
@@ -9,6 +10,7 @@ from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from extraction.errors import (
+    ConflictingFactException,
     EntryPointException,
     FilingValidationException,
     IngestFailedException,
@@ -295,3 +297,59 @@ def test_upload_infrastructure_failure_uses_global_handler() -> None:
             "message": "Filing ingestion is temporarily unavailable",
         }
     }
+
+
+def test_application_rejection_is_logged_without_traceback(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    failure = ConflictingFactException("Conflicting values for Assets in role 2100000")
+
+    with caplog.at_level(logging.INFO, logger="shared.exceptions.exception_handlers"):
+        response = asyncio.run(handle_app_exception(Request({"type": "http"}), failure))
+
+    assert response.status_code == 422
+    record = next(r for r in caplog.records if r.msg == "application_rejection")
+    assert record.levelno == logging.INFO
+    assert record.__dict__["error_code"] == "INVALID_FILING"
+    assert record.__dict__["error_type"] == "ConflictingFactException"
+    assert record.__dict__["error_message"] == str(failure)
+    assert record.exc_info is None
+
+
+def test_application_failure_is_logged_with_its_cause(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    try:
+        try:
+            raise KeyError("missing")
+        except KeyError as exc:
+            raise IngestFailedException() from exc
+    except IngestFailedException as failure:
+        response = asyncio.run(handle_app_exception(Request({"type": "http"}), failure))
+
+    assert response.status_code == 500
+    record = next(r for r in caplog.records if r.msg == "application_failure")
+    assert record.levelno == logging.ERROR
+    assert record.__dict__["error_code"] == "INGEST_FAILED"
+    assert record.__dict__["error_type"] == "IngestFailedException"
+    assert "KeyError: 'missing'" in caplog.text
+
+
+def test_every_application_error_code_has_an_http_status() -> None:
+    def descendants(base: type[AppException]) -> list[type[AppException]]:
+        """List every subclass of one application error, recursively."""
+        children = base.__subclasses__()
+        return children + [grand for child in children for grand in descendants(child)]
+
+    # Error classes defined inside other tests are not part of the application.
+    application_errors = [
+        error
+        for error in [AppException, *descendants(AppException)]
+        if error.__module__.startswith(("extraction.", "shared."))
+    ]
+
+    assert ConflictingFactException in application_errors
+    assert UploadBodyLimitException in application_errors
+    for error in application_errors:
+        if error is not AppException:
+            assert error.code in APP_ERROR_STATUSES, error.__name__

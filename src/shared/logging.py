@@ -16,7 +16,7 @@ class JsonFormatter(logging.Formatter):
     """Render each log record as one JSON object."""
 
     def format(self, record: logging.LogRecord) -> str:
-        """Include stable event, request, and optional HTTP diagnostic fields."""
+        """Include stable event, request, and optional HTTP and error fields."""
         fields: dict[str, object] = {
             "timestamp": datetime.fromtimestamp(record.created, UTC).isoformat(),
             "level": record.levelname,
@@ -26,7 +26,15 @@ class JsonFormatter(logging.Formatter):
             "client_ip": record.__dict__.get("client_ip", client_ip_context.get()),
         }
 
-        for name in ("method", "path", "status_code", "duration_ms"):
+        for name in (
+            "method",
+            "path",
+            "status_code",
+            "duration_ms",
+            "error_code",
+            "error_type",
+            "error_message",
+        ):
             if name in record.__dict__:
                 fields[name] = record.__dict__[name]
 

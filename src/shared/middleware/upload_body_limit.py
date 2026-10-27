@@ -6,9 +6,8 @@ from typing import cast
 from starlette.concurrency import run_in_threadpool
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from shared.exceptions.error_statuses import APP_ERROR_STATUSES
 from shared.exceptions.errors import UploadBodyLimitException
-from shared.exceptions.exception_handlers import error_response
+from shared.exceptions.exception_handlers import app_error_response
 
 MULTIPART_OVERHEAD_BYTES = 64 * 1024
 
@@ -41,10 +40,9 @@ class UploadBodyLimitMiddleware:
                 chunk = message.get("body", b"")
                 size += len(chunk)
                 if size > maximum:
-                    failure = UploadBodyLimitException()
-                    await error_response(
-                        APP_ERROR_STATUSES[failure.code], failure.code, str(failure)
-                    )(scope, receive, send)
+                    await app_error_response(UploadBodyLimitException())(
+                        scope, receive, send
+                    )
                     return
                 await run_in_threadpool(body.write, chunk)
                 if not message.get("more_body", False):
