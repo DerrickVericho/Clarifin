@@ -15,7 +15,7 @@ changing parser behaviour. Section numbers below refer to that document.
 | `parser/extract.py` | Read DEI metadata, extract role facts and assemble a package | Database, HTTP |
 | `parser/models.py` | Typed records for parser output and diagnostics | Database, HTTP |
 | `parser/hashing.py` | Compute content identity and regression digest | XML parsing, HTTP |
-| `errors.py` | Extraction-specific `AppException` classes, safe messages and HTTP status mapping | Database, response serialization |
+| `errors.py` | Extraction-specific `AppException` classes, stable codes and safe messages | Database, HTTP statuses, response serialization |
 | `validation.py` | Validate ZIP safety, enforce limits and extract a flat package | Filing parsing, database, HTTP |
 | `records.py` | Typed persistence inputs and stored result | HTTP serialization |
 | `router.py` | Inject `ExtractionService`, check the multipart request carries one `file` field, close the upload and serialize the result | ZIP and filing rules, SQL |

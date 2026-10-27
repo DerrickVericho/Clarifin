@@ -114,9 +114,9 @@ The four database tables have SQLAlchemy mappings in `shared/models/financial_re
 | `shared/exceptions/errors.py` | Define the HTTP-independent `AppException` base and the shared upload body limit error. |
 | `schemas.py` | Define typed filing success responses, independently of internal parser records. |
 | `validation.py` | Check ZIP paths, layout and resource limits, then extract safely; untrusted files are checked before filing parsing. |
-| `services.py` | Hold the ingest service, multipart request check, temporary storage, deduplication, child shaping and one transaction. |
+| `services.py` | Hold the ingest service, temporary storage, deduplication, infrastructure-failure translation, child shaping and one transaction. |
 | `repositories.py` | Hold the session factory in `FilingRepository`, execute SQLAlchemy async queries with the session supplied by the service, and return mapped storage models. |
-| `errors.py` | Name extraction rejection causes, their safe codes and messages, and map them to HTTP statuses. |
+| `errors.py` | Name extraction rejection causes and their stable codes and safe messages; HTTP statuses live in `shared/exceptions/error_statuses.py`. |
 | `shared/models/financial_report.py` | Map database tables only; HTTP schemas and parser records stay in extraction. |
 | `parser/models.py` | Carry typed parser output and diagnostics before persistence. |
 | `records.py` | Carry shaped child records and the stored ingest result. |
