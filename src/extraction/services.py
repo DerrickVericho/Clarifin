@@ -10,7 +10,7 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import BinaryIO
 
-from sqlalchemy.exc import InterfaceError, OperationalError
+from sqlalchemy.exc import DBAPIError, InterfaceError
 from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.concurrency import run_in_threadpool
@@ -30,6 +30,11 @@ from extraction.validation import validate_and_extract
 from shared.config.settings import UploadSettings
 from shared.exceptions.errors import AppException
 from shared.models.financial_report import Disclosure, Fact, Role
+
+# SQLSTATE classes for connection exception, insufficient resources and operator
+# intervention. The asyncpg dialect raises these as plain DBAPIError, never as
+# OperationalError, so the server's code is the only reliable signal.
+UNAVAILABLE_SQLSTATE_PREFIXES = ("08", "53", "57P")
 
 
 async def _run_blocking[**P, T](
@@ -87,14 +92,16 @@ class ExtractionService:
                 return await self.persist_package(parsed)
         except AppException:
             raise
-        except (
-            InterfaceError,
-            OperationalError,
-            PoolTimeoutError,
-            OSError,
-            TimeoutError,
-        ) as exc:
+        except (InterfaceError, PoolTimeoutError, OSError) as exc:
+            # OSError also covers refused connections, DNS failures and timeouts.
             raise IngestUnavailableException() from exc
+        except DBAPIError as exc:
+            sqlstate = getattr(exc.orig, "sqlstate", None)
+            if isinstance(sqlstate, str) and sqlstate.startswith(
+                UNAVAILABLE_SQLSTATE_PREFIXES
+            ):
+                raise IngestUnavailableException() from exc
+            raise IngestFailedException() from exc
         except Exception as exc:
             raise IngestFailedException() from exc
 

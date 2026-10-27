@@ -2,7 +2,9 @@
 
 import asyncio
 import json
+import logging
 
+import pytest
 from fastapi import FastAPI
 from starlette.types import Message, Receive, Scope, Send
 
@@ -69,7 +71,9 @@ def test_disconnected_upload_does_not_call_endpoint() -> None:
     asyncio.run(middleware(scope, receive, send))
 
 
-def test_configured_upload_endpoint_rejects_oversized_body() -> None:
+def test_configured_upload_endpoint_rejects_oversized_body(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     app = FastAPI()
     app.state.upload_body_max_bytes = 3
     sent: list[Message] = []
@@ -93,7 +97,8 @@ def test_configured_upload_endpoint_rejects_oversized_body() -> None:
         "path": "/documents",
         "app": app,
     }
-    asyncio.run(middleware(scope, receive, send))
+    with caplog.at_level(logging.INFO, logger="shared.exceptions.exception_handlers"):
+        asyncio.run(middleware(scope, receive, send))
 
     assert sent[0]["status"] == 413
     assert json.loads(sent[1]["body"]) == {
@@ -103,3 +108,5 @@ def test_configured_upload_endpoint_rejects_oversized_body() -> None:
             "message": "Upload exceeds the request size limit",
         }
     }
+    record = next(r for r in caplog.records if r.msg == "application_rejection")
+    assert record.__dict__["error_code"] == "UPLOAD_LIMIT_EXCEEDED"

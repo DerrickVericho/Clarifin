@@ -1,4 +1,4 @@
-"""ASGI request correlation and structured completion logging."""
+"""ASGI request correlation, completion logging and the unhandled-error boundary."""
 
 from __future__ import annotations
 
@@ -9,6 +9,7 @@ from uuid import uuid4
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
+from shared.exceptions.exception_handlers import error_response
 from shared.logging import client_ip_context, request_id_context
 
 _REQUEST_ID_PATTERN = re.compile(rb"[A-Za-z0-9._-]{1,64}")
@@ -16,7 +17,7 @@ _logger = logging.getLogger("clarifin.requests")
 
 
 class RequestLogMiddleware:
-    """Attach request identity to logs and the HTTP response."""
+    """Attach request identity to logs and responses, and answer unhandled failures."""
 
     def __init__(self, app: ASGIApp) -> None:
         """Keep the downstream ASGI application."""
@@ -64,8 +65,15 @@ class RequestLogMiddleware:
         try:
             await self.app(scope, receive, send_with_request_id)
         except Exception:
-            status_code = 500
-            raise
+            # Starlette's own fallback runs outside this middleware, after the
+            # request context is reset, so unhandled failures are answered here.
+            _logger.exception("unhandled_request_exception")
+            if status_code is not None:
+                status_code = 500
+                raise
+            await error_response(500, "INTERNAL_ERROR", "Internal server error")(
+                scope, receive, send_with_request_id
+            )
         finally:
             level = (
                 logging.ERROR
