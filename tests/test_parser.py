@@ -190,11 +190,19 @@ def test_role_failures_duplicates_and_warnings(tmp_path: Path) -> None:
         role.read_text().replace(">one</ix:nonNumeric>", ">two</ix:nonNumeric>", 1),
         encoding="utf-8",
     )
-    with pytest.raises(ConflictingFactException):
+    with pytest.raises(
+        ConflictingFactException,
+        match=r"^Conflicting values for Text in role 1910000 with members Member$",
+    ):
         extract_facts(tmp_path, resolve_contexts({}))
     role.write_bytes(b"")
     _, stats = extract_facts(tmp_path, resolve_contexts({}))
-    assert any("parse failed" in warning for warning in stats.warnings)
+    # A foreign parser error is named by type only; its text may carry file paths.
+    assert "parse failed 1910000: XMLSyntaxError" in stats.warnings
+    role.write_text("<!DOCTYPE root []><root/>", encoding="utf-8")
+    _, stats = extract_facts(tmp_path, resolve_contexts({}))
+    assert "parse failed 1910000: Empty XML or unsupported DTD" in stats.warnings
+    assert not any(str(tmp_path) in warning for warning in stats.warnings)
     assert read_dei(
         etree.fromstring(
             f'<root xmlns:ix="{IX[1:-1]}" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><ix:nonNumeric name="c:A" xsi:nil="true"/></root>'

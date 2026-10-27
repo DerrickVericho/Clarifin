@@ -320,7 +320,7 @@ The collapse MUST verify the two values are equal before discarding one. Product
 
 ### Step 9 — Isolate parse failures
 
-A role file that fails to parse is warned about and skipped. Per-role isolation is the whole point of the files being separate, so one bad file MUST NOT abort a package.
+A role file that fails to parse is warned about and skipped. The warning reads `parse failed <role>: <reason>`: the reason is the message of a filing-validation error, or only the exception type for a foreign XML or I/O error, whose text can carry file paths. The full error goes to the application log. Per-role isolation is the whole point of the files being separate, so one bad file MUST NOT abort a package.
 
 ---
 
@@ -452,7 +452,7 @@ Fail loudly. A silent partial extraction is worse than a stopped one, because th
 | One `role_code` carries two titles or two statements | **Abort** — `RoleIdentityException` in #8 |
 | Unknown statement digit | Warn, set `statement = 'unknown'`, keep the facts |
 | `contextRef` cannot be resolved | Drop that fact, warn with role and contextRef |
-| A role file fails to parse | Continue with the others, warn |
+| A role file fails to parse | Continue with the others, warn `parse failed <role>: <reason>` (Step 9) |
 | Fewer than ~70 plain facts emitted | Complete the run, then warn — likely a filter or parse problem |
 | Currency is not IDR | Continue, but flag the filing — this case is unsampled |
 | Required DEI metadata/dates or submission period missing or invalid | **Abort** with a filing-validation error |
