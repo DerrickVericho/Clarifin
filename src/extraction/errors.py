@@ -1,4 +1,4 @@
-"""Specific failures for untrusted packages."""
+"""Extraction failures, ordered by the ingest stage that raises them."""
 
 from shared.exceptions.errors import AppException
 
@@ -7,35 +7,32 @@ class InvalidUploadRequestException(AppException):
     """The multipart request contains something other than one file field."""
 
     code = "INVALID_REQUEST"
+    status_code = 400
     default_message = "Upload exactly one file under the file field"
+
+
+class ArchiveException(AppException):
+    """An archive is corrupt, unsafe, or structurally invalid."""
+
+    code = "INVALID_ARCHIVE"
+    status_code = 400
+    default_message = "Invalid archive"
+
+
+class MissingDEIException(AppException):
+    """A package does not contain its required DEI file."""
+
+    code = "MISSING_DEI"
+    status_code = 400
+    default_message = "Package does not contain 1000000.html"
 
 
 class PackageException(AppException):
     """A package cannot be interpreted under the extraction contract."""
 
     code = "INVALID_FILING"
+    status_code = 422
     default_message = "Invalid filing"
-
-
-class ValidationException(PackageException):
-    """An archive is corrupt, unsafe, or structurally invalid."""
-
-    code = "INVALID_ARCHIVE"
-    default_message = "Invalid archive"
-
-
-class UploadLimitException(ValidationException):
-    """An upload exceeds a configured resource limit."""
-
-    code = "UPLOAD_LIMIT_EXCEEDED"
-    default_message = "Upload exceeds the configured limit"
-
-
-class MissingDEIException(ValidationException):
-    """A package does not contain its required DEI file."""
-
-    code = "MISSING_DEI"
-    default_message = "Package does not contain its required DEI file"
 
 
 class FilingValidationException(PackageException):
@@ -58,6 +55,7 @@ class IngestUnavailableException(AppException):
     """The ingest path cannot reach a required infrastructure resource."""
 
     code = "SERVICE_UNAVAILABLE"
+    status_code = 503
     default_message = "Filing ingestion is temporarily unavailable"
 
 
@@ -65,4 +63,5 @@ class IngestFailedException(AppException):
     """The ingest path failed without committing a partial filing."""
 
     code = "INGEST_FAILED"
+    status_code = 500
     default_message = "Filing ingestion failed; no partial filing was committed"

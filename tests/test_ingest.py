@@ -364,7 +364,11 @@ def test_api_exceptions_limits_warnings_and_cleanup(
                 archive.writestr("1210000.html", "empty")
             result = await upload(app, stream.getvalue())
             assert result.status == 400
-            assert json.loads(result.body)["error"]["code"] == "MISSING_DEI"
+            assert json.loads(result.body)["error"] == {
+                "status_code": 400,
+                "code": "MISSING_DEI",
+                "message": "Package does not contain 1000000.html",
+            }
             invalid_filing = BytesIO()
             with ZipFile(invalid_filing, "w") as archive:
                 archive.writestr(

@@ -6,7 +6,7 @@ from typing import cast
 from starlette.concurrency import run_in_threadpool
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from shared.exceptions.errors import UploadBodyLimitException
+from shared.exceptions.errors import UploadLimitException
 from shared.exceptions.exception_handlers import app_error_response
 
 MULTIPART_OVERHEAD_BYTES = 64 * 1024
@@ -40,9 +40,9 @@ class UploadBodyLimitMiddleware:
                 chunk = message.get("body", b"")
                 size += len(chunk)
                 if size > maximum:
-                    await app_error_response(UploadBodyLimitException())(
-                        scope, receive, send
-                    )
+                    await app_error_response(
+                        UploadLimitException("Upload exceeds the request size limit")
+                    )(scope, receive, send)
                     return
                 await run_in_threadpool(body.write, chunk)
                 if not message.get("more_body", False):

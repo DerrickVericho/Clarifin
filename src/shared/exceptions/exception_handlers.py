@@ -10,7 +10,6 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from shared.exceptions.error_statuses import APP_ERROR_STATUSES
 from shared.exceptions.errors import AppException
 
 _logger = logging.getLogger(__name__)
@@ -62,20 +61,18 @@ def error_response(
 def app_error_response(failure: AppException) -> JSONResponse:
     """Log one application failure once and serialize its safe public response."""
     fields = {"error_code": failure.code, "error_type": type(failure).__name__}
-    status_code = APP_ERROR_STATUSES.get(failure.code)
 
-    if status_code is None:
-        _logger.error("unmapped_application_exception", exc_info=failure, extra=fields)
-        return error_response(500, "INTERNAL_ERROR", "Internal server error")
-    if status_code >= 500:
+    if failure.status_code >= 500:
         _logger.error("application_failure", exc_info=failure, extra=fields)
-        return error_response(status_code, failure.code, failure.default_message)
+        return error_response(
+            failure.status_code, failure.code, failure.default_message
+        )
 
     # An anticipated rejection needs its reason in the log, not a traceback.
     _logger.info(
         "application_rejection", extra={**fields, "error_message": str(failure)}
     )
-    return error_response(status_code, failure.code, str(failure))
+    return error_response(failure.status_code, failure.code, str(failure))
 
 
 async def handle_app_exception(_request: Request, exc: Exception) -> JSONResponse:

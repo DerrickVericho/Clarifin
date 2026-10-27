@@ -8,13 +8,13 @@ import pytest
 from fastapi import FastAPI
 from starlette.types import Message, Receive, Scope, Send
 
-from extraction.errors import ValidationException
+from extraction.errors import ArchiveException
 from shared.exceptions.exception_handlers import error_response
 from shared.middleware.upload_body_limit import UploadBodyLimitMiddleware
 
 
 def test_error_response_preserves_http_contract() -> None:
-    failure = ValidationException("Invalid package")
+    failure = ArchiveException("Invalid package")
     response = error_response(400, failure.code, str(failure))
     assert response.status_code == 400
     assert response.media_type == "application/json"

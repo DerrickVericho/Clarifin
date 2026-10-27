@@ -8,12 +8,12 @@ from zipfile import ZIP_DEFLATED, ZipFile, ZipInfo
 import pytest
 
 from extraction.errors import (
+    ArchiveException,
     MissingDEIException,
-    UploadLimitException,
-    ValidationException,
 )
 from extraction.validation import validate_and_extract
 from shared.config.settings import UploadSettings
+from shared.exceptions.errors import UploadLimitException
 
 
 def zip_bytes(entries: list[tuple[str | ZipInfo, bytes]]) -> bytes:
@@ -45,13 +45,13 @@ def zip_bytes(entries: list[tuple[str | ZipInfo, bytes]]) -> bytes:
 )
 def test_unsafe_members_extract_nothing(tmp_path: Path, unsafe: str) -> None:
     archive = zip_bytes([("1000000.html", b"metadata"), (unsafe, b"unsafe")])
-    with pytest.raises(ValidationException):
+    with pytest.raises(ArchiveException):
         validate_and_extract(BytesIO(archive), tmp_path, UploadSettings())
     assert not list(tmp_path.iterdir())
 
 
 def test_archive_structure_links_corruption_and_duplicate_paths(tmp_path: Path) -> None:
-    with pytest.raises(ValidationException):
+    with pytest.raises(ArchiveException):
         validate_and_extract(BytesIO(b"not a ZIP"), tmp_path, UploadSettings())
     with pytest.raises(MissingDEIException):
         validate_and_extract(
@@ -63,14 +63,14 @@ def test_archive_structure_links_corruption_and_duplicate_paths(tmp_path: Path) 
         [("a/b/1000000.html", b"a")],
         [("1000000.html", b"a"), ("1000000.HTML", b"b")],
     ):
-        with pytest.raises(ValidationException):
+        with pytest.raises(ArchiveException):
             validate_and_extract(
                 BytesIO(zip_bytes(entries)), tmp_path, UploadSettings()
             )
     symlink = ZipInfo("1000000.html")
     symlink.create_system = 3
     symlink.external_attr = (stat.S_IFLNK | 0o777) << 16
-    with pytest.raises(ValidationException):
+    with pytest.raises(ArchiveException):
         validate_and_extract(
             BytesIO(zip_bytes([(symlink, b"target")])), tmp_path, UploadSettings()
         )
@@ -88,7 +88,7 @@ def test_corrupt_compressed_content(tmp_path: Path) -> None:
             + len(member.extra)
         )
     data[offset] ^= 0xFF
-    with pytest.raises(ValidationException):
+    with pytest.raises(ArchiveException):
         validate_and_extract(BytesIO(data), tmp_path, UploadSettings())
 
 

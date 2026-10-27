@@ -15,7 +15,7 @@ changing parser behaviour. Section numbers below refer to that document.
 | `parser/extract.py` | Read DEI metadata, extract role facts and assemble a package | Database, HTTP |
 | `parser/models.py` | Typed records for parser output and diagnostics | Database, HTTP |
 | `parser/hashing.py` | Compute content identity and regression digest | XML parsing, HTTP |
-| `errors.py` | Extraction-specific `AppException` classes, stable codes and safe messages | Database, HTTP statuses, response serialization |
+| `errors.py` | Extraction-specific `AppException` classes with stable codes, HTTP statuses and safe messages | Database, FastAPI imports, response serialization |
 | `validation.py` | Validate ZIP safety, enforce limits and extract a flat package | Filing parsing, database, HTTP |
 | `records.py` | Typed persistence inputs and stored result | HTTP serialization |
 | `router.py` | Inject `ExtractionService`, check the multipart request carries one `file` field, close the upload and serialize the result | ZIP and filing rules, SQL |
@@ -24,14 +24,15 @@ changing parser behaviour. Section numbers below refer to that document.
 | `repositories.py` | `FilingRepository` holds the session factory and SQL for the four tables; the service supplies each session. Methods name the fact returned, not a decision | HTTP, business rules, model definitions |
 
 This feature imports from `shared`; nothing in `shared` imports from here.
-`shared.exceptions.errors.AppException` is the HTTP-independent base for all Extraction errors.
-The application-wide HTTP status mapping lives in `shared.exceptions.error_statuses` and
-uses stable error codes without importing this feature. The global handlers
-and error response schema live in `shared.exceptions.exception_handlers`; the shared upload
-middleware uses its response builder directly before FastAPI's handler can run.
-The shared middleware owns the raw request-body limit and its error type; this feature
-still enforces the ZIP limits after the upload is accepted. The limit values come from
-`shared.config.settings.UploadSettings`, the one place configuration is read.
+`shared.exceptions.errors.AppException` is the base for all Extraction errors. Each class
+declares its own code, status and safe message, so `shared` never lists this feature's
+codes. The global handlers and error response schema live in
+`shared.exceptions.exception_handlers`; the shared upload middleware uses its response
+builder directly before FastAPI's handler can run.
+The shared middleware owns the raw request-body limit; this feature still enforces the ZIP
+limits after the upload is accepted. Both raise the one shared `UploadLimitException`.
+The limit values come from `shared.config.settings.UploadSettings`, the one place
+configuration is read.
 Multipart form validation belongs to `router.py`, the only module here that touches HTTP;
 `validation.py` checks the ZIP's content, paths and resource limits after the upload is
 accepted. The router also rejects the upload with `IngestUnavailableException` when the

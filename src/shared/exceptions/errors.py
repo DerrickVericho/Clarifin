@@ -1,12 +1,13 @@
-"""Application failures independent of HTTP transport."""
+"""Application failures that carry their own code, status and safe message."""
 
 from typing import ClassVar
 
 
 class AppException(Exception):
-    """Carry a stable application code and safe public message."""
+    """Carry a stable application code, HTTP status and safe public message."""
 
     code: ClassVar[str] = "INTERNAL_ERROR"
+    status_code: ClassVar[int] = 500
     default_message: ClassVar[str] = "Internal server error"
 
     def __init__(self, message: str | None = None) -> None:
@@ -14,8 +15,9 @@ class AppException(Exception):
         super().__init__(self.default_message if message is None else message)
 
 
-class UploadBodyLimitException(AppException):
-    """A request body exceeds the configured upload ceiling."""
+class UploadLimitException(AppException):
+    """An upload body or its archive exceeds a configured resource limit."""
 
     code = "UPLOAD_LIMIT_EXCEEDED"
-    default_message = "Upload exceeds the request size limit"
+    status_code = 413
+    default_message = "Upload exceeds the configured limit"

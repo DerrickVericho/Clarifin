@@ -59,7 +59,7 @@ def _required(dei: Mapping[str, str | None], key: str) -> str:
 def extract_filing(package: Path) -> tuple[ParsedFiling, dict[str, Period]]:
     """Read filing metadata and period contexts from a package."""
     if not (package / "1000000.html").is_file():
-        raise MissingDEIException("Package does not contain 1000000.html")
+        raise MissingDEIException()
     files = sorted(path for path in package.iterdir() if path.suffix == ".html")
     digits = {path.stem[0] for path in files if path.stem != "1000000"}
     if len(digits) != 1:
