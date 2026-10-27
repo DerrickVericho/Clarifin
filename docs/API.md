@@ -79,8 +79,8 @@ All custom application failures, including upload-form and parser failures, inhe
 | 400 | `MISSING_DEI` | Required metadata file absent |
 | 413 | `UPLOAD_LIMIT_EXCEEDED` | Request, compressed ZIP or extraction ceiling exceeded |
 | 422 | `INVALID_FILING` | Package violates the deterministic extraction contract |
-| 503 | `SERVICE_UNAVAILABLE` | No configured database sessions, connection, timeout or temporary-storage failure |
-| 500 | `INGEST_FAILED` | Unexpected failure or rejected DB insert; no partial package committed |
+| 503 | `SERVICE_UNAVAILABLE` | No configured database sessions; unreachable database, closed connection or pool timeout; a server error in SQLSTATE class `08` (connection), `53` (insufficient resources) or `57P` (shutdown or startup); temporary-storage failure |
+| 500 | `INGEST_FAILED` | Unexpected failure or any other database error, including a rejected insert; no partial package committed |
 
 Missing/incorrect `file` fields return 422 with `REQUEST_VALIDATION_ERROR` and safe field details, for example `{"error":{"status_code":422,"code":"REQUEST_VALIDATION_ERROR","message":"Request validation failed","details":[{"field":"body.file","message":"Field required"}]}}`. The supplied value is never echoed. Malformed multipart syntax and other HTTP errors use the same `error` envelope, with code `HTTP_<status>`; 404 and 405 follow this rule. Unexpected failures and unmapped application errors return 500 `INTERNAL_ERROR` with a generic message. Mapped application errors with status 500 or higher return their class's safe default message, never a caller-supplied detail. Internal exception details are logged, never returned to clients. `/health/db` keeps its readiness response because it returns a status rather than raising an exception.
 

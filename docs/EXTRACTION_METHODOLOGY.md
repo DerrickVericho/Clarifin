@@ -463,7 +463,7 @@ Fail loudly. A silent partial extraction is worse than a stopped one, because th
 | Other role XML empty, unrecoverable or contains a DTD | Warn and skip that role, following per-role isolation |
 | Invalid or unsafe ZIP, missing DEI, ambiguous layout | **Reject** before XML parsing; see [API.md](API.md) |
 | Upload or extracted-resource limit exceeded | **Reject** with HTTP 413; see [API.md](API.md) |
-| Database or row-insert failure | Roll back the entire package and return no success |
+| Database or row-insert failure | Roll back the entire package and return no success: 503 when the database is unavailable, 500 otherwise; see [API.md](API.md) |
 
 Warnings are the only counter that reaches the database: `filing.warnings jsonb`, empty in all seven sampled packages.
 

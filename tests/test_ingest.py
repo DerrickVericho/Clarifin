@@ -17,6 +17,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 import asyncpg
 import pytest
 from fastapi import FastAPI
+from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from starlette.types import Message, Scope
@@ -514,5 +515,99 @@ def test_cancelled_ingest_waits_for_worker_and_cleans_up(
             assert not list(tmp_path.glob("clarifin-ingest-*"))
             async with raw_connection(pool) as connection:
                 assert await connection.fetchval("SELECT count(*) FROM filing") == 0
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    "sqlstate,status,code",
+    [
+        ("08006", 503, "SERVICE_UNAVAILABLE"),  # connection_failure
+        ("53300", 503, "SERVICE_UNAVAILABLE"),  # too_many_connections
+        ("57P01", 503, "SERVICE_UNAVAILABLE"),  # admin_shutdown
+        ("57P03", 503, "SERVICE_UNAVAILABLE"),  # cannot_connect_now
+        ("23514", 500, "INGEST_FAILED"),  # check_violation
+        ("42501", 500, "INGEST_FAILED"),  # insufficient_privilege
+    ],
+)
+def test_database_server_error_is_classified_by_sqlstate(
+    sqlstate: str,
+    status: int,
+    code: str,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    import tempfile
+
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+
+    async def scenario() -> None:
+        async with database() as pool:
+            async with raw_connection(pool) as connection:
+                # The real server raises this SQLSTATE through asyncpg mid-insert.
+                await connection.execute(
+                    f"""
+                    CREATE FUNCTION pg_temp.reject_filing() RETURNS trigger
+                    LANGUAGE plpgsql AS $$
+                    BEGIN
+                        RAISE EXCEPTION 'simulated server failure'
+                            USING ERRCODE = '{sqlstate}';
+                    END $$;
+                    CREATE TRIGGER reject_filing BEFORE INSERT ON filing
+                    FOR EACH ROW EXECUTE FUNCTION pg_temp.reject_filing();
+                    """
+                )
+            result = await upload(application(pool), package_zip())
+            assert result.status == status
+            assert json.loads(result.body)["error"]["code"] == code
+            assert b"simulated" not in result.body
+            async with raw_connection(pool) as connection:
+                for table in ("filing", "role", "fact", "disclosure"):
+                    assert (
+                        await connection.fetchval(f"SELECT count(*) FROM {table}") == 0
+                    )
+        assert not list(tmp_path.glob("clarifin-ingest-*"))
+
+    asyncio.run(scenario())
+
+
+def test_unreachable_database_answers_service_unavailable(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import tempfile
+
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+
+    async def scenario() -> None:
+        refused = await create_database_engine(
+            DatabaseSettings(
+                database_url="postgresql://clarifin:secret@127.0.0.1:1/clarifin",
+                db_pool_min_size=0,
+            )
+        )
+        try:
+            result = await upload(application(refused), package_zip())
+        finally:
+            await refused.dispose()
+        assert result.status == 503
+        assert json.loads(result.body)["error"]["code"] == "SERVICE_UNAVAILABLE"
+        assert b"secret" not in result.body
+
+        async with database() as pool:
+            async with pool.connect() as connection:
+                pid = await connection.scalar(text("SELECT pg_backend_pid()"))
+            # Kill the pooled backend from a second session while it sits idle.
+            killer = await create_database_engine(DatabaseSettings())
+            try:
+                async with raw_connection(killer) as connection:
+                    assert await connection.fetchval(
+                        "SELECT pg_terminate_backend($1)", pid
+                    )
+            finally:
+                await killer.dispose()
+            result = await upload(application(pool), package_zip())
+            assert result.status == 503
+            assert json.loads(result.body)["error"]["code"] == "SERVICE_UNAVAILABLE"
+        assert not list(tmp_path.glob("clarifin-ingest-*"))
 
     asyncio.run(scenario())
