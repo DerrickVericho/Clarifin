@@ -45,7 +45,10 @@ def test_application_lifespan_health_and_pool_closure() -> None:
 
 def test_upload_limit_guards_the_versioned_filings_route() -> None:
     limiter = next(m for m in app.user_middleware if m.cls is UploadBodyLimitMiddleware)
-    assert limiter.kwargs["path"] == "/v1/filings"
+    # The limiter path is a plain string; it must name the real upload route.
+    path = limiter.kwargs["path"]
+    assert path == "/v1/filings"
+    assert "post" in app.openapi()["paths"][path]
 
 
 def test_settings_getters_read_the_environment_once() -> None:

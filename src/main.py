@@ -12,7 +12,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
 
-from extraction.router import FILINGS_PATH, router
+from extraction.router import router
 from shared.config.db import create_database_engine
 from shared.config.settings import (
     get_app_settings,
@@ -26,8 +26,6 @@ from shared.middleware.upload_body_limit import (
     MULTIPART_OVERHEAD_BYTES,
     UploadBodyLimitMiddleware,
 )
-
-API_PREFIX = "/v1"
 
 
 @asynccontextmanager
@@ -52,9 +50,9 @@ async def lifespan(application: FastAPI) -> AsyncGenerator[None, None]:
 
 app = FastAPI(title="Clarifin", version="0.1.0", lifespan=lifespan)
 configure_exception_handlers(app)
-app.add_middleware(UploadBodyLimitMiddleware, path=f"{API_PREFIX}{FILINGS_PATH}")
+app.add_middleware(UploadBodyLimitMiddleware, path="/v1/filings")
 app.add_middleware(RequestLogMiddleware)
-app.include_router(router, prefix=API_PREFIX)
+app.include_router(router, prefix="/v1")
 
 
 @app.get("/health")
