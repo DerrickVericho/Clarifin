@@ -10,7 +10,7 @@ docker compose up -d --build
 docker compose ps
 ```
 
-Interactive OpenAPI documentation is available through Nginx at `http://127.0.0.1:8080/api/docs`. `GET /health` reports process liveness; `GET /health/db` executes `SELECT 1` and returns 200 when ready or 503 when PostgreSQL is unavailable.
+Interactive OpenAPI documentation is available through Nginx at `http://127.0.0.1:8080/api/docs`. `GET /health` reports process liveness and is the backend container's Docker health check; `GET /health/db` executes `SELECT 1` and returns 200 when ready or 503 when PostgreSQL is unavailable.
 
 The Nginx container listens at `http://127.0.0.1:8080` by default; set `NGINX_PORT` to change its local host port. It routes `/api/` to the backend after removing that prefix, so `/api/health` reaches backend `/health` and `/api/v1/filings` reaches backend `/v1/filings`. Feature endpoints are versioned under `/v1`, which `main.py` applies as a literal prefix when it includes each feature router; `/health` and `/health/db` stay unversioned because container health checks call them. The backend uses `/api` as its ASGI root path so the interactive docs load their OpenAPI schema through the proxy. The `/` route expects a future `frontend` service listening on port 80 on the same Compose network; until then it returns 502 without preventing Nginx from starting. The current proxy is local HTTP only.
 

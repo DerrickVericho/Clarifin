@@ -31,7 +31,7 @@ class StoredFiling:
 
     filing: Filing
     stored: RowCounts
-    status: Literal["ingested", "duplicate"] = "duplicate"
+    status: Literal["ingested", "duplicate"]
 
     @property
     def filing_id(self) -> int:

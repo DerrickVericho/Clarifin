@@ -53,12 +53,18 @@ async def database() -> AsyncIterator[AsyncEngine]:
         DatabaseSettings(db_pool_min_size=0, db_pool_max_size=1)
     )
     try:
-        async with raw_connection(engine) as connection:
-            # Temporary tables shadow public tables and vanish when this session closes.
-            await connection.execute(
-                (ROOT / "db/schema.sql")
-                .read_text()
-                .replace("CREATE TABLE", "CREATE TEMP TABLE")
+        try:
+            async with raw_connection(engine) as connection:
+                # Temporary tables shadow public tables and vanish when this session closes.
+                await connection.execute(
+                    (ROOT / "db/schema.sql")
+                    .read_text()
+                    .replace("CREATE TABLE", "CREATE TEMP TABLE")
+                )
+        except OSError as exc:
+            pytest.fail(
+                f"PostgreSQL is unreachable ({exc}); start it with `docker compose up -d db`",
+                pytrace=False,
             )
         yield engine
     finally:

@@ -107,13 +107,14 @@ class ExtractionService:
 
     async def persist_package(self, package: ExtractedPackage) -> StoredFiling:
         """Commit a complete package or return its existing duplicate."""
-        repository = self.repository
-        async with repository.sessions() as session, session.begin():
-            filing_id = await repository.insert_filing(session, package.filing)
+        async with self.repository.sessions() as session, session.begin():
+            filing_id = await self.repository.insert_filing(session, package.filing)
             if filing_id is not None:
                 records = shape_children(package.facts, filing_id)
-                await repository.insert_children(session, records)
-            result = await repository.find_filing(session, package.filing.source_sha256)
+                await self.repository.insert_children(session, records)
+            result = await self.repository.find_filing(
+                session, package.filing.source_sha256
+            )
             if result is None:
                 raise RuntimeError("Persisted filing summary is unavailable")
             if filing_id is not None:
