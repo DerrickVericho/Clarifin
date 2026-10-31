@@ -11,6 +11,7 @@ from sqlalchemy import (
     DateTime,
     ForeignKey,
     ForeignKeyConstraint,
+    Index,
     Integer,
     SmallInteger,
     Text,
@@ -30,7 +31,9 @@ class Filing(Base):
     """One stored filing and the parent of its reported rows."""
 
     __tablename__ = "filing"
-    __table_args__ = (CheckConstraint("quarter BETWEEN 1 AND 4"),)
+    __table_args__ = (
+        CheckConstraint("quarter BETWEEN 1 AND 4", name="filing_quarter_check"),
+    )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
     source_sha256: Mapped[str] = mapped_column(CHAR(64), unique=True)
@@ -63,7 +66,8 @@ class Role(Base):
     __table_args__ = (
         CheckConstraint(
             "statement IN ('balance_sheet', 'income_statement', 'equity', "
-            "'cash_flow', 'notes', 'unknown')"
+            "'cash_flow', 'notes', 'unknown')",
+            name="role_statement_check",
         ),
     )
 
@@ -80,16 +84,18 @@ class Fact(Base):
 
     __tablename__ = "fact"
     __table_args__ = (
-        CheckConstraint("raw_sign IN (1, -1)"),
+        CheckConstraint("raw_sign IN (1, -1)", name="fact_raw_sign_check"),
         CheckConstraint(
             "value = raw_sign * replace(raw_text, ',', '')::numeric "
-            "* 10::numeric ^ raw_scale"
+            "* 10::numeric ^ raw_scale",
+            name="fact_value_check",
         ),
         ForeignKeyConstraint(
             ["filing_id", "role_code"],
             ["role.filing_id", "role.role_code"],
             ondelete="CASCADE",
         ),
+        Index("fact_filing_id_role_code_idx", "filing_id", "role_code"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)
@@ -116,6 +122,7 @@ class Disclosure(Base):
             ["role.filing_id", "role.role_code"],
             ondelete="CASCADE",
         ),
+        Index("disclosure_filing_id_role_code_idx", "filing_id", "role_code"),
     )
 
     id: Mapped[int] = mapped_column(BigInteger, primary_key=True, autoincrement=True)

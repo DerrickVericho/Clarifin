@@ -12,10 +12,12 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 
 COPY src ./src
+COPY db/migrations ./db/migrations
 
 RUN useradd --create-home --uid 10001 clarifin
 USER clarifin
 
 EXPOSE 8000
 
-CMD ["uvicorn", "main:create_app", "--factory", "--app-dir", "/app/src", "--host", "0.0.0.0", "--port", "8000"]
+# Migrations run before the server so it never serves an outdated schema.
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn main:create_app --factory --app-dir /app/src --host 0.0.0.0 --port 8000"]

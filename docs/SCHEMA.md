@@ -8,7 +8,7 @@ One BBCA filing is included in `data-test/BBCAXBRL.zip` for automated tests. The
 
 The extraction contract that produces these rows lives in [EXTRACTION_METHODOLOGY.md](EXTRACTION_METHODOLOGY.md). This document describes the destination, not the journey.
 
-The SQLAlchemy mappings for these four persisted tables are in `src/shared/models/financial_report.py`, using the shared declarative registry in `src/shared/models/base.py` so future table groups can have their own model files. They include database-generated IDs and timestamps; `Role` uses its actual composite primary key. Parser records stay in `src/extraction/parser/models.py`, and the stored filing result stays in `src/extraction/records.py`. `db/schema.sql` remains the authoritative DDL; the mappings do not create or migrate tables.
+The SQLAlchemy mappings for these four persisted tables are in `src/shared/models/financial_report.py`, using the shared declarative registry in `src/shared/models/base.py` so future table groups can have their own model files. They include database-generated IDs and timestamps; `Role` uses its actual composite primary key. Parser records stay in `src/extraction/parser/models.py`, and the stored filing result stays in `src/extraction/records.py`. The mappings define the schema; Alembic migrations in `db/migrations/` apply it, and `db/schema.sql` is generated from those migrations. See section 8.
 
 ---
 
@@ -398,3 +398,23 @@ Stated so the boundary is a decision rather than a gap.
 - **Company narrative** — what the business does, its history, its management. Not in the DEI in any usable form; a web search at report time covers it. The line: anything the report **cites as data** comes from a filing and is stored here; anything that only **supplies context** may come from the web.
 - **Entry point 7** (Collective Investment Contract), unverified — no filing examined.
 - **Non-IDR reporters**, unverified — all seven samples report IDR.
+
+---
+
+## 8. Changing the schema
+
+One direction, so the three copies of the schema cannot drift:
+
+```
+models (src/shared/models)  ──►  migration (db/migrations/versions)  ──►  db/schema.sql
+```
+
+1. Change the mapping in `src/shared/models/`. Name every CHECK constraint and index explicitly; `Base.metadata` names primary keys, unique keys and foreign keys the way PostgreSQL would.
+2. `uv run alembic revision --autogenerate -m "<what changes>"` drafts the migration. Read and correct it: autogenerate reports a renamed table or column as a drop plus an add, which loses data, and it does not compare CHECK expressions, so those changes are written by hand.
+3. `uv run alembic upgrade head`, then `uv run alembic downgrade -1` and `upgrade head` again, against the local database.
+4. Regenerate the offline script from Git Bash: `uv run alembic upgrade head --sql > db/schema.sql`. It also creates and stamps `alembic_version`, so a database built by hand from it continues with the next migration.
+5. Commit model, migration and `db/schema.sql` together. `tests/test_migrations.py` fails when `db/schema.sql` is stale, or when the migrated database differs from the models.
+
+The backend container runs `alembic upgrade head` before it starts serving. Postgres no longer runs `db/schema.sql` at first start. A database created before Alembic is adopted with `alembic stamp 0001` followed by `alembic upgrade head`; it keeps its rows.
+
+Prefer additive migrations: a new table or a nullable column. Rename or drop in two releases (add the new shape and copy the data, move the code, then drop the old shape), and take a `pg_dump` before migrating a database whose rows matter.

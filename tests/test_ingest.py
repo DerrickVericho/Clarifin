@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import errno
 import json
+import socket
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, replace
@@ -508,6 +510,47 @@ def test_cancelled_ingest_waits_for_worker_and_cleans_up(
             assert not list(tmp_path.glob("clarifin-ingest-*"))
             async with raw_connection(pool) as connection:
                 assert await connection.fetchval("SELECT count(*) FROM filing") == 0
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    "error,status,code",
+    [
+        (ConnectionRefusedError(), 503, "SERVICE_UNAVAILABLE"),
+        (TimeoutError(), 503, "SERVICE_UNAVAILABLE"),
+        (socket.gaierror(), 503, "SERVICE_UNAVAILABLE"),
+        (OSError(errno.ENOSPC, "No space left on device"), 503, "SERVICE_UNAVAILABLE"),
+        (FileNotFoundError(errno.ENOENT, "missing"), 500, "INGEST_FAILED"),
+        (PermissionError(errno.EACCES, "denied"), 500, "INGEST_FAILED"),
+        (IsADirectoryError(errno.EISDIR, "directory"), 500, "INGEST_FAILED"),
+    ],
+)
+def test_os_error_is_unavailable_only_for_infrastructure(
+    error: OSError,
+    status: int,
+    code: str,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    import tempfile
+
+    from extraction import services
+
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+
+    def failing_parser(package: Path) -> ExtractedPackage:
+        """Raise the configured OS error from inside the ingest flow."""
+        raise error
+
+    monkeypatch.setattr(services, "extract_package", failing_parser)
+
+    async def scenario() -> None:
+        async with database() as pool:
+            result = await upload(application(pool), package_zip())
+            assert result.status == status
+            assert json.loads(result.body)["error"]["code"] == code
+        assert not list(tmp_path.glob("clarifin-ingest-*"))
 
     asyncio.run(scenario())
 

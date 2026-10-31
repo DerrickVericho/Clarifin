@@ -19,7 +19,8 @@ silently let code and documentation diverge.
 | `docs/TAXONOMY.md` | How IDX XBRL packages are structured |
 | `docs/EXTRACTION_METHODOLOGY.md` | Extraction rules, failure behaviour, regression digests |
 | `docs/SCHEMA.md` | Reasoning behind the schema |
-| `db/schema.sql` | The schema itself. Wins over any DDL quoted in `SCHEMA.md` |
+| `db/migrations/` | Schema changes, applied by Alembic. Wins over any DDL quoted in `SCHEMA.md` |
+| `db/schema.sql` | Generated from the migrations; never edited by hand |
 
 ## Commands
 
@@ -27,6 +28,8 @@ silently let code and documentation diverge.
 uv sync                                  # install, including dev tools
 git config core.hooksPath .githooks      # once per clone: run the CI checks before each push
 docker compose up -d db                  # Postgres on 127.0.0.1:${POSTGRES_PORT}
+uv run alembic upgrade head              # apply migrations to the local database
+uv run alembic upgrade head --sql > db/schema.sql   # regenerate after a migration (Git Bash)
 uv run pytest                            # needs the db container running
 uv run mypy src
 uv run ruff check src && uv run ruff format --check src
@@ -106,7 +109,7 @@ errors, and refactoring that keeps behaviour unchanged.
 - If a branch change is needed, ask the user to create or select and check out the
   branch. Agents do not create or switch branches; wait for the user's confirmation.
 - Adding or removing a dependency
-- Changing `db/schema.sql`
+- Adding a migration or changing `db/schema.sql`
 - Adding a feature package or layer, or changing the import direction
 - Changing a contract: HTTP API, filing identity hash, expected regression digests
 - Code and docs disagree

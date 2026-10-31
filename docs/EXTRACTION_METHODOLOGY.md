@@ -401,7 +401,7 @@ The **columns** of the grid are concepts; the **rows** are member combinations. 
 | `facts` | `fact` | numeric parsed facts |
 | `disclosures` | `disclosure` | prose parsed facts |
 
-`shared/models/financial_report.py` maps the four tables with SQLAlchemy. `ParsedFiling` supplies the parent values; `shape_children` builds `Role`, `Fact`, and `Disclosure` instances. Tests compare mapped columns with the parsed filing contract and run inserts against temporary copies of the authoritative `db/schema.sql` tables. The mappings do not create the production schema.
+`shared/models/financial_report.py` maps the four tables with SQLAlchemy. `ParsedFiling` supplies the parent values; `shape_children` builds `Role`, `Fact`, and `Disclosure` instances. Tests compare mapped columns with the parsed filing contract and run inserts against temporary copies of the tables in `db/schema.sql`, which is generated from the Alembic migrations. Alembic, not the mappings, creates the production schema; see [SCHEMA.md](SCHEMA.md) section 8.
 
 **`role` has to be collapsed.** `role_title` runs ~120 characters and rides on every fact — 1,517 copies for BBCA alone. The `role` table exists precisely so it is stored 5–35 times per filing instead. Verified across the seven packages: `role_code` determines both `role_title` and `statement`, so the collapse cannot lose anything; production raises `RoleIdentityException` on disagreement.
 
