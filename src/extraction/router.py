@@ -10,25 +10,25 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from extraction.errors import IngestUnavailableException, InvalidUploadRequestException
 from extraction.schemas import IngestResult
 from extraction.services import ExtractionService
-from shared.config.settings import UploadSettings, get_upload_settings
+from shared.config.settings import UploadSettings
 from shared.exceptions.exception_handlers import ExceptionResponse
 
 router = APIRouter()
 
 
 def get_extraction_service(request: Request) -> ExtractionService | None:
-    """Build the ingest service, or nothing while the application has no database."""
+    """Build the ingest service, or nothing until the lifespan has set up its resources."""
     sessions = cast(
         async_sessionmaker[AsyncSession] | None,
         getattr(request.app.state, "db_sessions", None),
     )
-    if sessions is None:
-        return None
-
     limits = cast(
         UploadSettings | None, getattr(request.app.state, "upload_limits", None)
     )
-    return ExtractionService(sessions, limits or get_upload_settings())
+    if sessions is None or limits is None:
+        return None
+
+    return ExtractionService(sessions, limits)
 
 
 @router.post(

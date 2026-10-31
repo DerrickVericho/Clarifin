@@ -7,6 +7,7 @@ import logging
 import pytest
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
+from sqlalchemy.ext.asyncio import async_sessionmaker
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from extraction.errors import (
@@ -277,6 +278,17 @@ def test_unexpected_exception_response_is_safe(
     }
     assert "password=secret" in caplog.text
     assert b"secret" not in result.body
+
+
+def test_upload_without_limits_is_unavailable_not_defaulted() -> None:
+    app = FastAPI()
+    app.state.db_sessions = async_sessionmaker()
+    configure_exception_handlers(app)
+    app.include_router(router)
+
+    result = asyncio.run(upload(app, b"unread package"))
+    assert result.status == 503
+    assert json.loads(result.body)["error"]["code"] == "SERVICE_UNAVAILABLE"
 
 
 def test_upload_infrastructure_failure_uses_global_handler() -> None:

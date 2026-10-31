@@ -6,7 +6,7 @@ pemilik karena menyentuh dependency, schema, atau kontrak (lihat `AGENTS.md`).
 
 ---
 
-## 1. Settings: bocor password dan tidak hermetik
+## ~~1. Settings: bocor password dan tidak hermetik~~ ✅
 
 **Problem**
 - `postgres_password` dan `database_url` bertipe `str`. Ketika diuji,
@@ -30,7 +30,9 @@ pemilik karena menyentuh dependency, schema, atau kontrak (lihat `AGENTS.md`).
 3. Buat satu root `Settings` (field `app`, `database`, `upload`) dengan satu getter
    ber-`lru_cache`, dibaca sekali di lifespan lalu diteruskan ke bawah.
 4. Di tes, bangun settings dengan `_env_file=None` dan nilai eksplisit. Tambahkan tes
-   bahwa `repr` tidak memuat password.
+   bahwa `repr` tidak memuat password. ✅ (fixture `autouse` di `conftest.py`: hapus
+   `APP_ENV`/`UPLOAD_MAX_*` dan matikan `.env` untuk `AppSettings`/`UploadSettings`;
+   `_env_file=None` saja tidak cukup karena `os.environ` tetap terbaca)
 5. Perbarui `.env.example` dan `docs/API.md` bila ada perubahan perilaku PROD.
 
 ## 2. `app.state` tanpa tipe, ditambal dengan `cast` (poin #3)
@@ -54,7 +56,7 @@ pemilik karena menyentuh dependency, schema, atau kontrak (lihat `AGENTS.md`).
    `IngestUnavailableException` bila resource tidak ada. Semua `cast` hanya ada di sana.
 3. Ganti `main.app` dengan `create_app(settings) -> FastAPI`. Tes memanggil factory yang
    sama, tanpa menyalin isi lifespan.
-4. Hapus fallback settings di router.
+4. ~~Hapus fallback settings di router.~~ ✅ (sekarang 503 bila `upload_limits` tidak ada)
 5. Putuskan ulang aturan 422-sebelum-503. Kalau tetap dipertahankan, cukup cek
    ketersediaan di satu tempat (`get_resources`), bukan lewat `service is None`.
 

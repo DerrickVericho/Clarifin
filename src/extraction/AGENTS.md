@@ -36,7 +36,7 @@ configuration is read.
 Multipart form validation belongs to `router.py`, the only module here that touches HTTP;
 `validation.py` checks the ZIP's content, paths and resource limits after the upload is
 accepted. The router also rejects the upload with `IngestUnavailableException` when the
-application has no database session factory, after the multipart check so that a
+application has no database session factory or upload limits, after the multipart check so that a
 malformed request still answers 422. `ExtractionService` therefore always owns a
 repository and never signals missing infrastructure through an I/O error.
 Only SQLAlchemy table mappings live in `shared/models/financial_report.py`.

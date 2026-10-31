@@ -3,18 +3,33 @@
 from __future__ import annotations
 
 from functools import lru_cache
+from pathlib import Path
 from typing import Literal
-from urllib.parse import quote
+from urllib.parse import quote, unquote, urlsplit
 
-from pydantic import NonNegativeInt, PositiveFloat, PositiveInt, model_validator
+from pydantic import (
+    BaseModel,
+    Field,
+    NonNegativeInt,
+    PositiveFloat,
+    PositiveInt,
+    SecretStr,
+    model_validator,
+)
 from pydantic_settings import BaseSettings, SettingsConfigDict
+
+# Anchored to the repository root so the working directory never decides whether it loads.
+ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
+
+# The code default and the Compose fallback; neither may reach a PROD database.
+DEFAULT_DATABASE_PASSWORDS = frozenset({"clarifin", "postgres"})
 
 
 class _EnvSettings(BaseSettings):
     """Shared `.env` loading for every settings group; declares no fields."""
 
     model_config = SettingsConfigDict(
-        env_file=".env", env_file_encoding="utf-8", extra="ignore"
+        env_file=ENV_FILE, env_file_encoding="utf-8", extra="ignore"
     )
 
 
@@ -27,9 +42,9 @@ class AppSettings(_EnvSettings):
 class DatabaseSettings(_EnvSettings):
     """PostgreSQL connection and pool settings."""
 
-    database_url: str | None = None
+    database_url: SecretStr | None = None
     postgres_user: str = "clarifin"
-    postgres_password: str = "clarifin"
+    postgres_password: SecretStr = SecretStr("clarifin")
     postgres_host: str = "127.0.0.1"
     postgres_port: int = 5432
     postgres_db: str = "clarifin"
@@ -49,10 +64,10 @@ class DatabaseSettings(_EnvSettings):
     def database_dsn(self) -> str:
         """`DATABASE_URL` when set, else a DSN built from the `POSTGRES_*` variables."""
         if self.database_url:
-            return self.database_url
+            return self.database_url.get_secret_value()
 
         user = quote(self.postgres_user, safe="")
-        password = quote(self.postgres_password, safe="")
+        password = quote(self.postgres_password.get_secret_value(), safe="")
         database = quote(self.postgres_db, safe="")
 
         return (
@@ -70,19 +85,25 @@ class UploadSettings(_EnvSettings):
     upload_max_files: PositiveInt = 200
 
 
-@lru_cache
-def get_app_settings() -> AppSettings:
-    """Read application settings once per process."""
-    return AppSettings()
+class Settings(BaseModel):
+    """Every settings group, read together and validated across groups."""
+
+    app: AppSettings = Field(default_factory=AppSettings)
+    database: DatabaseSettings = Field(default_factory=DatabaseSettings)
+    upload: UploadSettings = Field(default_factory=UploadSettings)
+
+    @model_validator(mode="after")
+    def _reject_default_password_in_prod(self) -> Settings:
+        """Refuse to run in PROD against a database with a well-known password."""
+        password = unquote(urlsplit(self.database.database_dsn).password or "")
+        if self.app.app_env == "PROD" and password in DEFAULT_DATABASE_PASSWORDS:
+            raise ValueError(
+                "APP_ENV=PROD requires a non-default POSTGRES_PASSWORD or DATABASE_URL"
+            )
+        return self
 
 
 @lru_cache
-def get_database_settings() -> DatabaseSettings:
-    """Read database settings once per process."""
-    return DatabaseSettings()
-
-
-@lru_cache
-def get_upload_settings() -> UploadSettings:
-    """Read upload limits once per process."""
-    return UploadSettings()
+def get_settings() -> Settings:
+    """Read every settings group once per process."""
+    return Settings()

@@ -10,6 +10,8 @@ docker compose up -d --build
 docker compose ps
 ```
 
+The backend defaults to `APP_ENV=PROD` under Compose and then refuses to start with a default database password. `.env.example` sets `APP_ENV=DEV`; a production `.env` must set a real `POSTGRES_PASSWORD`.
+
 Interactive OpenAPI documentation is available through Nginx at `http://127.0.0.1:8080/api/docs`. `GET /health` reports process liveness and is the backend container's Docker health check; `GET /health/db` executes `SELECT 1` and returns 200 when ready or 503 when PostgreSQL is unavailable.
 
 The Nginx container listens at `http://127.0.0.1:8080` by default; set `NGINX_PORT` to change its local host port. It routes `/api/` to the backend after removing that prefix, so `/api/health` reaches backend `/health` and `/api/v1/filings` reaches backend `/v1/filings`. Feature endpoints are versioned under `/v1`, which `main.py` applies as a literal prefix when it includes each feature router; `/health` and `/health/db` stay unversioned because container health checks call them. The backend uses `/api` as its ASGI root path so the interactive docs load their OpenAPI schema through the proxy. The `/` route expects a future `frontend` service listening on port 80 on the same Compose network; until then it returns 502 without preventing Nginx from starting. The current proxy is local HTTP only.
@@ -86,7 +88,7 @@ Missing/incorrect `file` fields return 422 with `REQUEST_VALIDATION_ERROR` and s
 
 ## Limits
 
-All settings are positive integers, loaded at startup. Every environment variable the application reads is declared in `src/shared/config/settings.py`, grouped as `AppSettings`, `DatabaseSettings` and `UploadSettings`; each field is named after its variable. The application reads each group through its `get_*_settings()` function, cached with `functools.lru_cache`, so `.env` is parsed once per process; a test that changes the environment constructs the settings class directly. That module is also the only place `.env` is loaded; a variable set in the process environment overrides the file. `UploadSettings` holds the ceilings below and their defaults:
+All settings are positive integers, loaded at startup. Every environment variable the application reads is declared in `src/shared/config/settings.py`, grouped as `AppSettings`, `DatabaseSettings` and `UploadSettings`; each field is named after its variable. A root `Settings` model holds the three groups as `app`, `database` and `upload`; the lifespan reads it once through `get_settings()`, cached with `functools.lru_cache`, and hands each group to the code that needs it. A test that changes the environment constructs a settings class directly. That module is also the only place `.env` is loaded; the path is the repository root's `.env`, whatever the working directory, and a missing file is ignored. A variable set in the process environment overrides the file. `DATABASE_URL` and `POSTGRES_PASSWORD` are secrets: their values are masked in `repr`, logs and tracebacks, and only the DSN passed to the database engine contains them. With `APP_ENV=PROD` the application refuses to start while the database password is a well-known default (`clarifin`, the code default, or `postgres`, the Compose fallback). `UploadSettings` holds the ceilings below and their defaults:
 
 | Environment variable | Default |
 |---|---|

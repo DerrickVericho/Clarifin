@@ -1,6 +1,7 @@
 """Application lifecycle, readiness and configuration checks."""
 
 import asyncio
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import pytest
@@ -8,11 +9,11 @@ import pytest
 from main import app, lifespan
 from shared.config.db import create_database_engine
 from shared.config.settings import (
+    ENV_FILE,
     AppSettings,
     DatabaseSettings,
-    get_app_settings,
-    get_database_settings,
-    get_upload_settings,
+    Settings,
+    get_settings,
 )
 from shared.middleware.upload_body_limit import UploadBodyLimitMiddleware
 from tests.test_ingest import request
@@ -51,10 +52,53 @@ def test_upload_limit_guards_the_versioned_filings_route() -> None:
     assert "post" in app.openapi()["paths"][path]
 
 
-def test_settings_getters_read_the_environment_once() -> None:
-    assert get_app_settings() is get_app_settings()
-    assert get_database_settings() is get_database_settings()
-    assert get_upload_settings() is get_upload_settings()
+def test_settings_getter_reads_the_environment_once() -> None:
+    assert get_settings() is get_settings()
+
+
+def test_env_file_does_not_depend_on_the_working_directory() -> None:
+    assert ENV_FILE == Path(__file__).resolve().parents[1] / ".env"
+
+
+def test_database_secrets_stay_out_of_repr() -> None:
+    settings = DatabaseSettings(
+        database_url="postgresql://user:s3cret@127.0.0.1/db",
+        postgres_password="s3cret",
+    )
+    assert "s3cret" not in repr(settings)
+    assert "s3cret" not in str(settings)
+    assert "s3cret" not in repr(Settings(database=settings))
+    assert settings.database_dsn == "postgresql://user:s3cret@127.0.0.1/db"
+
+
+@pytest.mark.parametrize(
+    "database",
+    [
+        {"database_url": None, "postgres_password": "clarifin"},
+        {"database_url": None, "postgres_password": "postgres"},
+        {"database_url": "postgresql://user:clarifin@127.0.0.1/db"},
+    ],
+)
+def test_prod_refuses_default_database_password(
+    database: dict[str, str | None],
+) -> None:
+    with pytest.raises(ValueError, match="APP_ENV=PROD"):
+        Settings(app=AppSettings(app_env="PROD"), database=DatabaseSettings(**database))
+
+    assert Settings(
+        app=AppSettings(app_env="DEV"), database=DatabaseSettings(**database)
+    )
+
+
+def test_prod_accepts_a_non_default_database_password() -> None:
+    assert Settings(
+        app=AppSettings(app_env="PROD"),
+        database=DatabaseSettings(database_url=None, postgres_password="n0t-default"),
+    )
+    assert Settings(
+        app=AppSettings(app_env="PROD"),
+        database=DatabaseSettings(database_url="postgresql://user:n0t@127.0.0.1/db"),
+    )
 
 
 def test_settings_read_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
