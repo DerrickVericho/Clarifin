@@ -5,7 +5,6 @@ import json
 import logging
 
 import pytest
-from fastapi import FastAPI
 from starlette.types import Message, Receive, Scope, Send
 
 from extraction.errors import ArchiveException
@@ -28,8 +27,6 @@ def test_error_response_preserves_http_contract() -> None:
 
 
 def test_disconnected_upload_does_not_call_endpoint() -> None:
-    app = FastAPI()
-    app.state.upload_body_max_bytes = 1
 
     async def downstream(scope: Scope, receive: Receive, send: Send) -> None:
         """Fail if an abandoned upload reaches the downstream app.
@@ -61,21 +58,14 @@ def test_disconnected_upload_does_not_call_endpoint() -> None:
         """
         raise RuntimeError("Response sent after disconnect")
 
-    middleware = UploadBodyLimitMiddleware(downstream, path="/documents")
-    scope: Scope = {
-        "type": "http",
-        "method": "POST",
-        "path": "/documents",
-        "app": app,
-    }
+    middleware = UploadBodyLimitMiddleware(downstream, path="/documents", max_bytes=1)
+    scope: Scope = {"type": "http", "method": "POST", "path": "/documents"}
     asyncio.run(middleware(scope, receive, send))
 
 
 def test_configured_upload_endpoint_rejects_oversized_body(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
-    app = FastAPI()
-    app.state.upload_body_max_bytes = 3
     sent: list[Message] = []
 
     async def downstream(scope: Scope, receive: Receive, send: Send) -> None:
@@ -90,13 +80,8 @@ def test_configured_upload_endpoint_rejects_oversized_body(
         """Collect the ASGI error response."""
         sent.append(message)
 
-    middleware = UploadBodyLimitMiddleware(downstream, path="/documents")
-    scope: Scope = {
-        "type": "http",
-        "method": "POST",
-        "path": "/documents",
-        "app": app,
-    }
+    middleware = UploadBodyLimitMiddleware(downstream, path="/documents", max_bytes=3)
+    scope: Scope = {"type": "http", "method": "POST", "path": "/documents"}
     with caplog.at_level(logging.INFO, logger="shared.exceptions.exception_handlers"):
         asyncio.run(middleware(scope, receive, send))
 

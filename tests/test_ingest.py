@@ -25,18 +25,14 @@ from starlette.types import Message, Scope
 from extraction.parser.extract import extract_package
 from extraction.parser.models import ExtractedPackage
 from extraction.repositories import FilingRepository
-from extraction.router import router
 from extraction.schemas import IngestResult
 from extraction.services import ExtractionService
 from extraction.validation import validate_and_extract as real_validate_and_extract
+from main import create_app
 from shared.config.db import create_database_engine
-from shared.config.settings import DatabaseSettings, UploadSettings
-from shared.exceptions.exception_handlers import configure_exception_handlers
-from shared.middleware.upload_body_limit import (
-    MULTIPART_OVERHEAD_BYTES,
-    UploadBodyLimitMiddleware,
-)
+from shared.config.settings import DatabaseSettings, Settings, UploadSettings
 from shared.models.financial_report import Filing as StoredFilingRecord
+from shared.resources import AppResources
 
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLE_ARCHIVE = ROOT / "data-test/BBCAXBRL.zip"
@@ -116,7 +112,7 @@ async def request(
     *,
     content_type: str,
     method: str = "POST",
-    path: str = "/filings",
+    path: str = "/v1/filings",
     raise_server_exceptions: bool = True,
 ) -> HTTPResult:
     """Send real ASGI messages through the application and collect its response.
@@ -204,23 +200,10 @@ async def upload(app: FastAPI, archive: bytes, *, field: str = "file") -> HTTPRe
 
 
 def application(engine: AsyncEngine, limits: UploadSettings | None = None) -> FastAPI:
-    """Build the production upload boundary with real database state.
-
-    Args:
-        engine: PostgreSQL engine with isolated temporary tables.
-        limits: Test upload ceilings.
-    Returns:
-        Application using the production router and body limiter.
-    """
-    app = FastAPI()
-    app.state.db_sessions = sessions(engine)
-    app.state.upload_limits = limits or UploadSettings()
-    app.state.upload_body_max_bytes = (
-        app.state.upload_limits.upload_max_bytes + MULTIPART_OVERHEAD_BYTES
-    )
-    configure_exception_handlers(app)
-    app.add_middleware(UploadBodyLimitMiddleware, path="/filings")
-    app.include_router(router)
+    """Build the production application around the isolated test engine."""
+    upload_limits = limits or UploadSettings()
+    app = create_app(Settings(upload=upload_limits))
+    app.state.resources = AppResources(engine, sessions(engine), upload_limits)
     return app
 
 
@@ -414,7 +397,7 @@ def test_api_exceptions_limits_warnings_and_cleanup(
                 ).ingest_package(BytesIO(package_zip()))
             ).warnings == ("example warning",)
             assert not list(tmp_path.glob("clarifin-ingest-*"))
-        app.state.db_sessions = None
+        app.state.resources = None
         unavailable = await upload(app, package_zip())
         assert unavailable.status == 503
         assert json.loads(unavailable.body)["error"]["code"] == "SERVICE_UNAVAILABLE"

@@ -7,7 +7,6 @@ from collections.abc import Iterator
 from io import StringIO
 
 import pytest
-from fastapi import FastAPI
 from starlette.types import Message, Receive, Scope, Send
 
 from shared.logging import JsonFormatter, configure_logging
@@ -142,8 +141,6 @@ def test_outer_logger_captures_rejected_upload_and_replaces_unsafe_id(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Log body-limit rejection before routing and sanitize an unsafe request ID."""
-    app = FastAPI()
-    app.state.upload_body_max_bytes = 1 + MULTIPART_OVERHEAD_BYTES
     sent: list[Message] = []
 
     async def downstream(scope: Scope, receive: Receive, send: Send) -> None:
@@ -164,10 +161,11 @@ def test_outer_logger_captures_rejected_upload_and_replaces_unsafe_id(
         "path": "/filings",
         "headers": [(b"x-request-id", b"unsafe\nvalue")],
         "client": ("192.0.2.1", 1000),
-        "app": app,
     }
     boundary = RequestLogMiddleware(
-        UploadBodyLimitMiddleware(downstream, path="/filings")
+        UploadBodyLimitMiddleware(
+            downstream, path="/filings", max_bytes=1 + MULTIPART_OVERHEAD_BYTES
+        )
     )
     with caplog.at_level(logging.INFO, logger="clarifin.requests"):
         asyncio.run(boundary(scope, receive, send))

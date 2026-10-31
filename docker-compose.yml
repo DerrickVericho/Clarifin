@@ -27,7 +27,7 @@ services:
     container_name: clarifin-backend
     restart: unless-stopped
     init: true
-    command: ["uvicorn", "main:app", "--app-dir", "/app/src", "--host", "0.0.0.0", "--port", "8000", "--root-path", "/api"]
+    command: ["uvicorn", "main:create_app", "--factory", "--app-dir", "/app/src", "--host", "0.0.0.0", "--port", "8000", "--root-path", "/api"]
 
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-clarifin}

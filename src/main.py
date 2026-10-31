@@ -1,72 +1,57 @@
-"""FastAPI application entry point."""
+"""FastAPI application factory; run with `uvicorn main:create_app --factory`."""
 
 from __future__ import annotations
 
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
-from typing import cast
 
-from fastapi import FastAPI, Request
-from fastapi.responses import JSONResponse
-from sqlalchemy import text
-from sqlalchemy.exc import SQLAlchemyError
-from sqlalchemy.ext.asyncio import AsyncEngine, async_sessionmaker
+from fastapi import FastAPI
+from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from extraction.router import router
+from extraction.router import router as extraction_router
 from shared.config.db import create_database_engine
-from shared.config.settings import get_settings
+from shared.config.settings import Settings, get_settings
 from shared.exceptions.exception_handlers import configure_exception_handlers
+from shared.health import router as health_router
 from shared.logging import configure_logging
 from shared.middleware.logging_middleware import RequestLogMiddleware
 from shared.middleware.upload_body_limit import (
     MULTIPART_OVERHEAD_BYTES,
     UploadBodyLimitMiddleware,
 )
+from shared.resources import AppResources
 
 
-@asynccontextmanager
-async def lifespan(application: FastAPI) -> AsyncGenerator[None, None]:
-    """Create and dispose the async database engine with the application."""
-    settings = get_settings()
-    configure_logging(settings.app.app_env)
-    engine = await create_database_engine(settings.database)
+def create_app(settings: Settings | None = None) -> FastAPI:
+    """Build the API around one settings snapshot, read from the environment by default."""
+    config = settings or get_settings()
 
-    application.state.db_engine = engine
-    application.state.db_sessions = async_sessionmaker(engine, expire_on_commit=False)
-    application.state.upload_limits = settings.upload
-    application.state.upload_body_max_bytes = (
-        settings.upload.upload_max_bytes + MULTIPART_OVERHEAD_BYTES
+    @asynccontextmanager
+    async def lifespan(application: FastAPI) -> AsyncGenerator[None, None]:
+        """Open the database resources for the application's lifetime."""
+        configure_logging(config.app.app_env)
+        engine = await create_database_engine(config.database)
+
+        application.state.resources = AppResources(
+            engine=engine,
+            sessions=async_sessionmaker(engine, expire_on_commit=False),
+            upload_limits=config.upload,
+        )
+        try:
+            yield
+        finally:
+            application.state.resources = None
+            await engine.dispose()
+
+    app = FastAPI(title="Clarifin", version="0.1.0", lifespan=lifespan)
+    configure_exception_handlers(app)
+    app.add_middleware(
+        UploadBodyLimitMiddleware,
+        path="/v1/filings",
+        max_bytes=config.upload.upload_max_bytes + MULTIPART_OVERHEAD_BYTES,
     )
-    try:
-        yield
-    finally:
-        application.state.db_sessions = None
-        application.state.db_engine = None
-        await engine.dispose()
+    app.add_middleware(RequestLogMiddleware)
+    app.include_router(health_router)
+    app.include_router(extraction_router, prefix="/v1")
 
-
-app = FastAPI(title="Clarifin", version="0.1.0", lifespan=lifespan)
-configure_exception_handlers(app)
-app.add_middleware(UploadBodyLimitMiddleware, path="/v1/filings")
-app.add_middleware(RequestLogMiddleware)
-app.include_router(router, prefix="/v1")
-
-
-@app.get("/health")
-async def health() -> dict[str, str]:
-    """Report that the API process is running."""
-    return {"status": "ok"}
-
-
-@app.get("/health/db")
-async def database_health(request: Request) -> JSONResponse:
-    """Check PostgreSQL readiness with a minimal query."""
-    engine = cast(AsyncEngine | None, request.app.state.db_engine)
-    if engine is None:
-        return JSONResponse(status_code=503, content={"status": "unavailable"})
-    try:
-        async with engine.connect() as connection:
-            await connection.execute(text("SELECT 1"))
-    except (SQLAlchemyError, OSError, TimeoutError):
-        return JSONResponse(status_code=503, content={"status": "unavailable"})
-    return JSONResponse(status_code=200, content={"status": "ok"})
+    return app

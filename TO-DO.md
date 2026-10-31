@@ -35,7 +35,7 @@ pemilik karena menyentuh dependency, schema, atau kontrak (lihat `AGENTS.md`).
    `_env_file=None` saja tidak cukup karena `os.environ` tetap terbaca)
 5. Perbarui `.env.example` dan `docs/API.md` bila ada perubahan perilaku PROD.
 
-## 2. `app.state` tanpa tipe, ditambal dengan `cast` (poin #3)
+## ~~2. `app.state` tanpa tipe, ditambal dengan `cast` (poin #3)~~ ✅
 
 **Problem**
 - `cast(...)` masih ada di `main.py:67`, `extraction/router.py:21,28`, dan
@@ -50,15 +50,21 @@ pemilik karena menyentuh dependency, schema, atau kontrak (lihat `AGENTS.md`).
   Kalau rumus di `main.py` berubah, tes tetap hijau.
 
 **Plan**
-1. Buat `@dataclass(frozen=True) AppResources` (engine, sessions, settings,
-   body_max_bytes) dan simpan sebagai satu atribut `app.state.resources`.
-2. Buat satu fungsi `get_resources(request) -> AppResources` yang melempar
-   `IngestUnavailableException` bila resource tidak ada. Semua `cast` hanya ada di sana.
-3. Ganti `main.app` dengan `create_app(settings) -> FastAPI`. Tes memanggil factory yang
-   sama, tanpa menyalin isi lifespan.
+1. ~~Buat `@dataclass(frozen=True) AppResources` (engine, sessions, settings,
+   body_max_bytes) dan simpan sebagai satu atribut `app.state.resources`.~~ ✅
+   (`shared/resources.py`: engine, sessions, upload_limits; batas body diberikan ke
+   middleware lewat konstruktor, jadi tidak perlu ada di `AppResources`)
+2. ~~Buat satu fungsi `get_resources(request) -> AppResources` yang melempar
+   `IngestUnavailableException` bila resource tidak ada. Semua `cast` hanya ada di sana.~~ ✅
+   (mengembalikan `AppResources | None` dengan `isinstance`, tanpa `cast`; `shared` tidak
+   boleh mengimpor error milik `extraction`, dan `/health/db` menjawab 503 dengan format
+   sendiri)
+3. ~~Ganti `main.app` dengan `create_app(settings) -> FastAPI`. Tes memanggil factory yang
+   sama, tanpa menyalin isi lifespan.~~ ✅ (uvicorn `--factory` di Dockerfile dan compose)
 4. ~~Hapus fallback settings di router.~~ ✅ (sekarang 503 bila `upload_limits` tidak ada)
-5. Putuskan ulang aturan 422-sebelum-503. Kalau tetap dipertahankan, cukup cek
-   ketersediaan di satu tempat (`get_resources`), bukan lewat `service is None`.
+5. ~~Putuskan ulang aturan 422-sebelum-503. Kalau tetap dipertahankan, cukup cek
+   ketersediaan di satu tempat (`get_resources`), bukan lewat `service is None`.~~ ✅
+   (dipertahankan; router cek `resources is None` setelah cek multipart)
 
 ## ~~3. Batas body ditulis di banyak tempat (poin #6)~~ ✅
 
@@ -92,7 +98,7 @@ pemilik karena menyentuh dependency, schema, atau kontrak (lihat `AGENTS.md`).
 | Problem | Plan |
 |---|---|
 | ~~`StoredFiling.status` default `"duplicate"` lalu di-`replace` (`records.py:34`). Default terbalik mengundang bug.~~ | ~~Hapus default dan wajibkan `status` diisi eksplisit di `find_filing` dan `persist_package`.~~ ✅ |
-| `/health/db` ada di `main.py` dengan format response sendiri. | Pindahkan `/health` dan `/health/db` ke `shared/health.py` (router), memakai `AppResources`. |
+| ~~`/health/db` ada di `main.py` dengan format response sendiri.~~ | ~~Pindahkan `/health` dan `/health/db` ke `shared/health.py` (router), memakai `AppResources`.~~ ✅ |
 | ~~Docker healthcheck memakai `/health/db`, padahal itu cek readiness, bukan liveness.~~ | ~~Healthcheck container ke `/health`; `/health/db` untuk readiness.~~ ✅ |
 | ~~Baris `repository = self.repository` di `persist_package` tidak ada gunanya.~~ | ~~Hapus dan pakai `self.repository` langsung.~~ ✅ |
 | ~~`src/shared/exceptions/` tidak punya `__init__.py`, beda dengan `config/`, `middleware/`, `models/`. Jalan karena `explicit_package_bases`, tapi tidak konsisten.~~ | ~~Tambah `__init__.py` kosong.~~ ✅ |

@@ -6,7 +6,7 @@ from urllib.parse import urlsplit
 
 import pytest
 
-from main import app, lifespan
+from main import create_app
 from shared.config.db import create_database_engine
 from shared.config.settings import (
     ENV_FILE,
@@ -20,8 +20,10 @@ from tests.test_ingest import request
 
 
 def test_application_lifespan_health_and_pool_closure() -> None:
+    app = create_app()
+
     async def scenario() -> None:
-        async with lifespan(app):
+        async with app.router.lifespan_context(app):
             assert (
                 await request(app, b"", content_type="", method="GET", path="/health")
             ).status == 200
@@ -36,7 +38,7 @@ def test_application_lifespan_health_and_pool_closure() -> None:
             assert "ExceptionResponse" in schema["components"]["schemas"]
             assert "ExceptionDetail" in schema["components"]["schemas"]
             assert "ErrorResponse" not in schema["components"]["schemas"]
-        assert app.state.db_engine is None
+        assert app.state.resources is None
         assert (
             await request(app, b"", content_type="", method="GET", path="/health/db")
         ).status == 503
@@ -45,6 +47,7 @@ def test_application_lifespan_health_and_pool_closure() -> None:
 
 
 def test_upload_limit_guards_the_versioned_filings_route() -> None:
+    app = create_app()
     limiter = next(m for m in app.user_middleware if m.cls is UploadBodyLimitMiddleware)
     # The limiter path is a plain string; it must name the real upload route.
     path = limiter.kwargs["path"]

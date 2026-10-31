@@ -1,7 +1,6 @@
 """Request-body limits enforced before multipart parsing."""
 
 from tempfile import SpooledTemporaryFile
-from typing import cast
 
 from starlette.concurrency import run_in_threadpool
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -15,10 +14,13 @@ MULTIPART_OVERHEAD_BYTES = 64 * 1024
 class UploadBodyLimitMiddleware:
     """Bound the body of a configured upload endpoint before parsing it."""
 
-    def __init__(self, app: ASGIApp, *, path: str, method: str = "POST") -> None:
-        """Keep the downstream app and the endpoint to protect."""
+    def __init__(
+        self, app: ASGIApp, *, path: str, max_bytes: int, method: str = "POST"
+    ) -> None:
+        """Keep the downstream app, the endpoint to protect and its body ceiling."""
         self.app = app
         self.path = path.rstrip("/")
+        self.max_bytes = max_bytes
         self.method = method
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
@@ -30,7 +32,6 @@ class UploadBodyLimitMiddleware:
         ):
             await self.app(scope, receive, send)
             return
-        maximum = cast(int, scope["app"].state.upload_body_max_bytes)
         size = 0
         with SpooledTemporaryFile(max_size=1024 * 1024, mode="w+b") as body:
             while True:
@@ -39,7 +40,7 @@ class UploadBodyLimitMiddleware:
                     return
                 chunk = message.get("body", b"")
                 size += len(chunk)
-                if size > maximum:
+                if size > self.max_bytes:
                     await app_error_response(
                         UploadLimitException("Upload exceeds the request size limit")
                     )(scope, receive, send)
