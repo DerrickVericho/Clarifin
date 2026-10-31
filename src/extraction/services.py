@@ -3,7 +3,9 @@
 from __future__ import annotations
 
 import asyncio
+import errno
 import logging
+import socket
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
@@ -92,9 +94,18 @@ class ExtractionService:
                 return await self.persist_package(parsed)
         except AppException:
             raise
-        except (InterfaceError, PoolTimeoutError, OSError) as exc:
-            # OSError also covers refused connections, DNS failures and timeouts.
+        except (
+            InterfaceError,
+            PoolTimeoutError,
+            ConnectionError,
+            TimeoutError,
+            socket.gaierror,
+        ) as exc:
             raise IngestUnavailableException() from exc
+        except OSError as exc:
+            if exc.errno == errno.ENOSPC:
+                raise IngestUnavailableException() from exc
+            raise IngestFailedException() from exc
         except DBAPIError as exc:
             sqlstate = getattr(exc.orig, "sqlstate", None)
             if isinstance(sqlstate, str) and sqlstate.startswith(
