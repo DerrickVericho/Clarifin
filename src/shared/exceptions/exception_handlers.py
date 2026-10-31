@@ -10,7 +10,6 @@ from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
-from shared.exceptions.error_statuses import APP_ERROR_STATUSES
 from shared.exceptions.errors import AppException
 
 _logger = logging.getLogger(__name__)
@@ -59,19 +58,26 @@ def error_response(
     )
 
 
+def app_error_response(failure: AppException) -> JSONResponse:
+    """Log one application failure once and serialize its safe public response."""
+    fields = {"error_code": failure.code, "error_type": type(failure).__name__}
+
+    if failure.status_code >= 500:
+        _logger.error("application_failure", exc_info=failure, extra=fields)
+        return error_response(
+            failure.status_code, failure.code, failure.default_message
+        )
+
+    # An anticipated rejection needs its reason in the log, not a traceback.
+    _logger.info(
+        "application_rejection", extra={**fields, "error_message": str(failure)}
+    )
+    return error_response(failure.status_code, failure.code, str(failure))
+
+
 async def handle_app_exception(_request: Request, exc: Exception) -> JSONResponse:
     """Map one custom application exception to its HTTP response."""
-    failure = cast(AppException, exc)
-    status_code = APP_ERROR_STATUSES.get(failure.code)
-    if status_code is None:
-        _logger.error(
-            "Unmapped application exception: %s", type(failure).__name__, exc_info=exc
-        )
-        return error_response(500, "INTERNAL_ERROR", "Internal server error")
-    if status_code >= 500:
-        _logger.error("Application exception: %s", type(failure).__name__, exc_info=exc)
-    message = failure.default_message if status_code >= 500 else str(failure)
-    return error_response(status_code, failure.code, message)
+    return app_error_response(cast(AppException, exc))
 
 
 async def handle_http_exception(_request: Request, exc: Exception) -> JSONResponse:
@@ -113,8 +119,8 @@ async def handle_validation_exception(
 async def handle_unexpected_exception(
     _request: Request, exc: Exception
 ) -> JSONResponse:
-    """Log unhandled failures and hide their details from clients."""
-    _logger.error("Unhandled request exception", exc_info=exc)
+    """Log and hide a failure that escaped the request logging boundary."""
+    _logger.error("unhandled_request_exception", exc_info=exc)
     return error_response(500, "INTERNAL_ERROR", "Internal server error")
 
 

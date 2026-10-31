@@ -1,5 +1,6 @@
 """Extract filing metadata and facts from one IDX package."""
 
+import logging
 import re
 from collections.abc import Mapping
 from dataclasses import replace
@@ -33,6 +34,8 @@ from extraction.parser.xml import (
     row_label,
 )
 
+_logger = logging.getLogger(__name__)
+
 QUARTERS = {"Kuartal I": 1, "Kuartal II": 2, "Kuartal III": 3, "Tahunan": 4}
 TITLE_RE = r"\[\d{7}[A-Za-z_]*\][^<\r\n]*"
 STATEMENTS = {
@@ -56,7 +59,7 @@ def _required(dei: Mapping[str, str | None], key: str) -> str:
 def extract_filing(package: Path) -> tuple[ParsedFiling, dict[str, Period]]:
     """Read filing metadata and period contexts from a package."""
     if not (package / "1000000.html").is_file():
-        raise MissingDEIException("Package does not contain 1000000.html")
+        raise MissingDEIException()
     files = sorted(path for path in package.iterdir() if path.suffix == ".html")
     digits = {path.stem[0] for path in files if path.stem != "1000000"}
     if len(digits) != 1:
@@ -128,8 +131,16 @@ def extract_facts(
             )
         try:
             root = parse_xml(path)
-        except (etree.XMLSyntaxError, FilingValidationException, OSError):
-            stats.warnings.append(f"parse failed {role}")
+        except (etree.XMLSyntaxError, FilingValidationException, OSError) as exc:
+            # Warnings are stored and returned, so foreign error text, which can
+            # carry file paths, stays in the log.
+            reason = (
+                str(exc)
+                if isinstance(exc, FilingValidationException)
+                else type(exc).__name__
+            )
+            stats.warnings.append(f"parse failed {role}: {reason}")
+            _logger.warning("role_parse_failed", exc_info=exc)
             continue
         for el in root.iter(IX + "nonFraction", IX + "nonNumeric"):
             stats.facts_tagged += 1
@@ -165,7 +176,10 @@ def extract_facts(
                 old_value = previous.numeric.value if previous.numeric else None
                 value = fact.numeric.value if fact.numeric else None
                 if (old_value, previous.text) != (value, fact.text):
-                    raise ConflictingFactException(f"Conflicting values for {key}")
+                    scope = f" with members {', '.join(members)}" if members else ""
+                    raise ConflictingFactException(
+                        f"Conflicting values for {fact.concept} in role {role}{scope}"
+                    )
                 stats.facts_duplicates_collapsed += 1
                 continue
             seen[key] = fact

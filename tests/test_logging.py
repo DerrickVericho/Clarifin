@@ -3,10 +3,10 @@
 import asyncio
 import json
 import logging
+from collections.abc import Iterator
 from io import StringIO
 
 import pytest
-from fastapi import FastAPI
 from starlette.types import Message, Receive, Scope, Send
 
 from shared.logging import JsonFormatter, configure_logging
@@ -141,8 +141,6 @@ def test_outer_logger_captures_rejected_upload_and_replaces_unsafe_id(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
     """Log body-limit rejection before routing and sanitize an unsafe request ID."""
-    app = FastAPI()
-    app.state.upload_body_max_bytes = 1 + MULTIPART_OVERHEAD_BYTES
     sent: list[Message] = []
 
     async def downstream(scope: Scope, receive: Receive, send: Send) -> None:
@@ -163,10 +161,11 @@ def test_outer_logger_captures_rejected_upload_and_replaces_unsafe_id(
         "path": "/filings",
         "headers": [(b"x-request-id", b"unsafe\nvalue")],
         "client": ("192.0.2.1", 1000),
-        "app": app,
     }
     boundary = RequestLogMiddleware(
-        UploadBodyLimitMiddleware(downstream, path="/filings")
+        UploadBodyLimitMiddleware(
+            downstream, path="/filings", max_bytes=1 + MULTIPART_OVERHEAD_BYTES
+        )
     )
     with caplog.at_level(logging.INFO, logger="clarifin.requests"):
         asyncio.run(boundary(scope, receive, send))
@@ -179,3 +178,127 @@ def test_outer_logger_captures_rejected_upload_and_replaces_unsafe_id(
     )
     assert record.__dict__["status_code"] == 413
     assert record.__dict__["path"] == "/filings"
+
+
+@pytest.fixture
+def request_log() -> Iterator[StringIO]:
+    """Capture the request logger as rendered JSON lines."""
+    stream = StringIO()
+    handler = logging.StreamHandler(stream)
+    handler.setFormatter(JsonFormatter())
+    logger = logging.getLogger("clarifin.requests")
+    old_handlers, old_level, old_propagate = (
+        logger.handlers[:],
+        logger.level,
+        logger.propagate,
+    )
+    logger.handlers = [handler]
+    logger.setLevel(logging.INFO)
+    logger.propagate = False
+    try:
+        yield stream
+    finally:
+        logger.handlers = old_handlers
+        logger.setLevel(old_level)
+        logger.propagate = old_propagate
+
+
+def unexpected_failure_scope() -> Scope:
+    """Build a request scope carrying a client-supplied request ID."""
+    return {
+        "type": "http",
+        "method": "GET",
+        "path": "/broken",
+        "headers": [(b"x-request-id", b"request-500")],
+        "client": ("127.0.0.1", 1000),
+    }
+
+
+async def empty_body() -> Message:
+    """Provide an empty request body."""
+    return {"type": "http.request", "body": b"", "more_body": False}
+
+
+def test_unexpected_exception_is_logged_and_answered_inside_request_context(
+    request_log: StringIO,
+) -> None:
+    """Correlate an unhandled failure with its request and its safe response."""
+    sent: list[Message] = []
+
+    async def downstream(scope: Scope, receive: Receive, send: Send) -> None:
+        """Fail before any response starts."""
+        raise RuntimeError("password=secret")
+
+    async def send(message: Message) -> None:
+        """Capture response messages."""
+        sent.append(message)
+
+    asyncio.run(
+        RequestLogMiddleware(downstream)(unexpected_failure_scope(), empty_body, send)
+    )
+
+    assert sent[0]["status"] == 500
+    assert dict(sent[0]["headers"])[b"x-request-id"] == b"request-500"
+    assert json.loads(sent[1]["body"]) == {
+        "error": {
+            "status_code": 500,
+            "code": "INTERNAL_ERROR",
+            "message": "Internal server error",
+        }
+    }
+    assert b"secret" not in sent[1]["body"]
+    failure, completed = [
+        json.loads(line) for line in request_log.getvalue().splitlines()
+    ]
+    assert failure["event"] == "unhandled_request_exception"
+    assert failure["request_id"] == "request-500"
+    assert "password=secret" in failure["exception"]
+    assert completed["event"] == "request_completed"
+    assert completed["status_code"] == 500
+
+
+def test_unexpected_exception_after_response_start_is_logged_and_reraised(
+    request_log: StringIO,
+) -> None:
+    """Keep the failure correlated when a second response can no longer be sent."""
+    sent: list[Message] = []
+
+    async def downstream(scope: Scope, receive: Receive, send: Send) -> None:
+        """Fail after the response headers were sent."""
+        await send({"type": "http.response.start", "status": 200, "headers": []})
+        raise RuntimeError("stream broke")
+
+    async def send(message: Message) -> None:
+        """Capture response messages."""
+        sent.append(message)
+
+    with pytest.raises(RuntimeError, match="stream broke"):
+        asyncio.run(
+            RequestLogMiddleware(downstream)(
+                unexpected_failure_scope(), empty_body, send
+            )
+        )
+
+    assert len(sent) == 1
+    failure, completed = [
+        json.loads(line) for line in request_log.getvalue().splitlines()
+    ]
+    assert failure["event"] == "unhandled_request_exception"
+    assert failure["request_id"] == "request-500"
+    assert completed["status_code"] == 500
+
+
+def test_json_formatter_includes_application_error_fields() -> None:
+    """Keep error classification queryable as structured fields."""
+    record = logging.LogRecord(
+        "clarifin.test", logging.INFO, __file__, 1, "application_rejection", (), None
+    )
+    record.error_code = "INVALID_FILING"
+    record.error_type = "ConflictingFactException"
+    record.error_message = "Conflicting values for Assets in role 2100000"
+
+    payload = json.loads(JsonFormatter().format(record))
+
+    assert payload["error_code"] == "INVALID_FILING"
+    assert payload["error_type"] == "ConflictingFactException"
+    assert payload["error_message"] == "Conflicting values for Assets in role 2100000"

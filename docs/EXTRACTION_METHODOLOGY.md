@@ -320,7 +320,7 @@ The collapse MUST verify the two values are equal before discarding one. Product
 
 ### Step 9 — Isolate parse failures
 
-A role file that fails to parse is warned about and skipped. Per-role isolation is the whole point of the files being separate, so one bad file MUST NOT abort a package.
+A role file that fails to parse is warned about and skipped. The warning reads `parse failed <role>: <reason>`: the reason is the message of a filing-validation error, or only the exception type for a foreign XML or I/O error, whose text can carry file paths. The full error goes to the application log. Per-role isolation is the whole point of the files being separate, so one bad file MUST NOT abort a package.
 
 ---
 
@@ -452,7 +452,7 @@ Fail loudly. A silent partial extraction is worse than a stopped one, because th
 | One `role_code` carries two titles or two statements | **Abort** — `RoleIdentityException` in #8 |
 | Unknown statement digit | Warn, set `statement = 'unknown'`, keep the facts |
 | `contextRef` cannot be resolved | Drop that fact, warn with role and contextRef |
-| A role file fails to parse | Continue with the others, warn |
+| A role file fails to parse | Continue with the others, warn `parse failed <role>: <reason>` (Step 9) |
 | Fewer than ~70 plain facts emitted | Complete the run, then warn — likely a filter or parse problem |
 | Currency is not IDR | Continue, but flag the filing — this case is unsampled |
 | Required DEI metadata/dates or submission period missing or invalid | **Abort** with a filing-validation error |
@@ -463,7 +463,7 @@ Fail loudly. A silent partial extraction is worse than a stopped one, because th
 | Other role XML empty, unrecoverable or contains a DTD | Warn and skip that role, following per-role isolation |
 | Invalid or unsafe ZIP, missing DEI, ambiguous layout | **Reject** before XML parsing; see [API.md](API.md) |
 | Upload or extracted-resource limit exceeded | **Reject** with HTTP 413; see [API.md](API.md) |
-| Database or row-insert failure | Roll back the entire package and return no success |
+| Database or row-insert failure | Roll back the entire package and return no success: 503 when the database is unavailable, 500 otherwise; see [API.md](API.md) |
 
 Warnings are the only counter that reaches the database: `filing.warnings jsonb`, empty in all seven sampled packages.
 

@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import logging
 
 import pytest
 from fastapi import FastAPI, HTTPException, Request
@@ -9,6 +10,8 @@ from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
 from extraction.errors import (
+    ArchiveException,
+    ConflictingFactException,
     EntryPointException,
     FilingValidationException,
     IngestFailedException,
@@ -16,14 +19,9 @@ from extraction.errors import (
     InvalidUploadRequestException,
     MissingDEIException,
     PackageException,
-    UploadLimitException,
-    ValidationException,
 )
-from extraction.router import router
-from main import app as production_app
-from shared.config.settings import UploadSettings
-from shared.exceptions.error_statuses import APP_ERROR_STATUSES
-from shared.exceptions.errors import AppException, UploadBodyLimitException
+from main import create_app
+from shared.exceptions.errors import AppException, UploadLimitException
 from shared.exceptions.exception_handlers import (
     configure_exception_handlers,
     handle_app_exception,
@@ -40,7 +38,7 @@ from tests.test_ingest import request, upload
         (InvalidUploadRequestException("extra field"), 400, "INVALID_REQUEST"),
         (UploadLimitException("too large"), 413, "UPLOAD_LIMIT_EXCEEDED"),
         (MissingDEIException("missing metadata"), 400, "MISSING_DEI"),
-        (ValidationException("unsafe path"), 400, "INVALID_ARCHIVE"),
+        (ArchiveException("unsafe path"), 400, "INVALID_ARCHIVE"),
         (FilingValidationException("invalid date"), 422, "INVALID_FILING"),
         (EntryPointException("invalid entry point"), 422, "INVALID_FILING"),
         (PackageException("invalid package"), 422, "INVALID_FILING"),
@@ -67,10 +65,10 @@ def test_extraction_errors_have_app_base_and_http_mapping(
     }
 
 
-def test_shared_upload_body_error_has_http_mapping() -> None:
+def test_shared_upload_limit_error_has_http_mapping() -> None:
     app = FastAPI()
     configure_exception_handlers(app)
-    failure = UploadBodyLimitException()
+    failure = UploadLimitException("Upload exceeds the request size limit")
 
     response = asyncio.run(
         handle_app_exception(Request({"type": "http", "app": app}), failure)
@@ -84,15 +82,13 @@ def test_shared_upload_body_error_has_http_mapping() -> None:
     }
 
 
-def test_registered_handler_accepts_another_domain_error(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
+def test_registered_handler_accepts_another_domain_error() -> None:
     class OtherDomainError(AppException):
         code = "OTHER_CONFLICT"
+        status_code = 409
         default_message = "Another domain rejected this request"
 
     app = FastAPI()
-    monkeypatch.setitem(APP_ERROR_STATUSES, OtherDomainError.code, 409)
     configure_exception_handlers(app)
 
     @app.get("/other")
@@ -113,31 +109,33 @@ def test_registered_handler_accepts_another_domain_error(
     }
 
 
-def test_unmapped_app_error_is_safe_500(caplog: pytest.LogCaptureFixture) -> None:
-    class UnmappedError(AppException):
-        code = "UNMAPPED"
-        default_message = "private failure"
+def test_app_error_without_status_is_safe_500(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    class UnclassifiedError(AppException):
+        code = "UNCLASSIFIED"
+        default_message = "Request failed"
 
     app = FastAPI()
     configure_exception_handlers(app)
 
-    @app.get("/unmapped")
+    @app.get("/unclassified")
     async def fail() -> None:
-        """Raise an error without a transport mapping."""
-        raise UnmappedError()
+        """Raise an error that declares no status of its own."""
+        raise UnclassifiedError("private failure")
 
     result = asyncio.run(
-        request(app, b"", content_type="", method="GET", path="/unmapped")
+        request(app, b"", content_type="", method="GET", path="/unclassified")
     )
     assert result.status == 500
     assert json.loads(result.body) == {
         "error": {
             "status_code": 500,
-            "code": "INTERNAL_ERROR",
-            "message": "Internal server error",
+            "code": "UNCLASSIFIED",
+            "message": "Request failed",
         }
     }
-    assert "UnmappedError" in caplog.text
+    assert "UnclassifiedError" in caplog.text
     assert b"private failure" not in result.body
 
 
@@ -161,6 +159,7 @@ def test_mapped_server_app_error_uses_safe_default_message() -> None:
 
 
 def test_production_app_registers_all_global_handlers() -> None:
+    production_app = create_app()
     assert production_app.exception_handlers[AppException] is handle_app_exception
     assert (
         production_app.exception_handlers[StarletteHTTPException]
@@ -213,9 +212,7 @@ def test_framework_http_errors_have_shared_shape_and_preserve_headers() -> None:
 
 
 def test_request_validation_uses_shared_shape_without_echoing_input() -> None:
-    app = FastAPI()
-    configure_exception_handlers(app)
-    app.include_router(router)
+    app = create_app()
 
     result = asyncio.run(upload(app, b"secret", field="wrong"))
     body = json.loads(result.body)
@@ -230,9 +227,7 @@ def test_request_validation_uses_shared_shape_without_echoing_input() -> None:
 
 
 def test_malformed_multipart_uses_http_error_shape() -> None:
-    app = FastAPI()
-    configure_exception_handlers(app)
-    app.include_router(router)
+    app = create_app()
 
     result = asyncio.run(
         request(
@@ -279,12 +274,10 @@ def test_unexpected_exception_response_is_safe(
     assert b"secret" not in result.body
 
 
-def test_upload_infrastructure_failure_uses_global_handler() -> None:
-    app = FastAPI()
-    app.state.db_sessions = None
-    app.state.upload_limits = UploadSettings()
-    configure_exception_handlers(app)
-    app.include_router(router)
+@pytest.mark.parametrize("state", [None, "not resources"])
+def test_upload_without_resources_uses_global_handler(state: object) -> None:
+    app = create_app()
+    app.state.resources = state
 
     result = asyncio.run(upload(app, b"unread package"))
     assert result.status == 503
@@ -295,3 +288,60 @@ def test_upload_infrastructure_failure_uses_global_handler() -> None:
             "message": "Filing ingestion is temporarily unavailable",
         }
     }
+
+
+def test_application_rejection_is_logged_without_traceback(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    failure = ConflictingFactException("Conflicting values for Assets in role 2100000")
+
+    with caplog.at_level(logging.INFO, logger="shared.exceptions.exception_handlers"):
+        response = asyncio.run(handle_app_exception(Request({"type": "http"}), failure))
+
+    assert response.status_code == 422
+    record = next(r for r in caplog.records if r.msg == "application_rejection")
+    assert record.levelno == logging.INFO
+    assert record.__dict__["error_code"] == "INVALID_FILING"
+    assert record.__dict__["error_type"] == "ConflictingFactException"
+    assert record.__dict__["error_message"] == str(failure)
+    assert record.exc_info is None
+
+
+def test_application_failure_is_logged_with_its_cause(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    try:
+        try:
+            raise KeyError("missing")
+        except KeyError as exc:
+            raise IngestFailedException() from exc
+    except IngestFailedException as failure:
+        response = asyncio.run(handle_app_exception(Request({"type": "http"}), failure))
+
+    assert response.status_code == 500
+    record = next(r for r in caplog.records if r.msg == "application_failure")
+    assert record.levelno == logging.ERROR
+    assert record.__dict__["error_code"] == "INGEST_FAILED"
+    assert record.__dict__["error_type"] == "IngestFailedException"
+    assert "KeyError: 'missing'" in caplog.text
+
+
+def test_every_application_error_code_has_one_http_status() -> None:
+    def descendants(base: type[AppException]) -> list[type[AppException]]:
+        """List every subclass of one application error, recursively."""
+        children = base.__subclasses__()
+        return children + [grand for child in children for grand in descendants(child)]
+
+    # Error classes defined inside other tests are not part of the application.
+    application_errors = [
+        error
+        for error in [AppException, *descendants(AppException)]
+        if error.__module__.startswith(("extraction.", "shared."))
+    ]
+
+    assert ConflictingFactException in application_errors
+    assert UploadLimitException in application_errors
+    statuses: dict[str, set[int]] = {}
+    for error in application_errors:
+        statuses.setdefault(error.code, set()).add(error.status_code)
+    assert {code: s for code, s in statuses.items() if len(s) > 1} == {}

@@ -55,6 +55,7 @@ class FilingRepository:
             stored=RowCounts(
                 roles=roles, numeric_facts=numeric_facts, disclosures=disclosures
             ),
+            status="duplicate",
         )
 
     async def insert_filing(

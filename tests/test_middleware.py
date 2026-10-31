@@ -2,17 +2,18 @@
 
 import asyncio
 import json
+import logging
 
-from fastapi import FastAPI
+import pytest
 from starlette.types import Message, Receive, Scope, Send
 
-from extraction.errors import ValidationException
+from extraction.errors import ArchiveException
 from shared.exceptions.exception_handlers import error_response
 from shared.middleware.upload_body_limit import UploadBodyLimitMiddleware
 
 
 def test_error_response_preserves_http_contract() -> None:
-    failure = ValidationException("Invalid package")
+    failure = ArchiveException("Invalid package")
     response = error_response(400, failure.code, str(failure))
     assert response.status_code == 400
     assert response.media_type == "application/json"
@@ -26,8 +27,6 @@ def test_error_response_preserves_http_contract() -> None:
 
 
 def test_disconnected_upload_does_not_call_endpoint() -> None:
-    app = FastAPI()
-    app.state.upload_body_max_bytes = 1
 
     async def downstream(scope: Scope, receive: Receive, send: Send) -> None:
         """Fail if an abandoned upload reaches the downstream app.
@@ -59,19 +58,14 @@ def test_disconnected_upload_does_not_call_endpoint() -> None:
         """
         raise RuntimeError("Response sent after disconnect")
 
-    middleware = UploadBodyLimitMiddleware(downstream, path="/documents")
-    scope: Scope = {
-        "type": "http",
-        "method": "POST",
-        "path": "/documents",
-        "app": app,
-    }
+    middleware = UploadBodyLimitMiddleware(downstream, path="/documents", max_bytes=1)
+    scope: Scope = {"type": "http", "method": "POST", "path": "/documents"}
     asyncio.run(middleware(scope, receive, send))
 
 
-def test_configured_upload_endpoint_rejects_oversized_body() -> None:
-    app = FastAPI()
-    app.state.upload_body_max_bytes = 3
+def test_configured_upload_endpoint_rejects_oversized_body(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
     sent: list[Message] = []
 
     async def downstream(scope: Scope, receive: Receive, send: Send) -> None:
@@ -86,14 +80,10 @@ def test_configured_upload_endpoint_rejects_oversized_body() -> None:
         """Collect the ASGI error response."""
         sent.append(message)
 
-    middleware = UploadBodyLimitMiddleware(downstream, path="/documents")
-    scope: Scope = {
-        "type": "http",
-        "method": "POST",
-        "path": "/documents",
-        "app": app,
-    }
-    asyncio.run(middleware(scope, receive, send))
+    middleware = UploadBodyLimitMiddleware(downstream, path="/documents", max_bytes=3)
+    scope: Scope = {"type": "http", "method": "POST", "path": "/documents"}
+    with caplog.at_level(logging.INFO, logger="shared.exceptions.exception_handlers"):
+        asyncio.run(middleware(scope, receive, send))
 
     assert sent[0]["status"] == 413
     assert json.loads(sent[1]["body"]) == {
@@ -103,3 +93,5 @@ def test_configured_upload_endpoint_rejects_oversized_body() -> None:
             "message": "Upload exceeds the request size limit",
         }
     }
+    record = next(r for r in caplog.records if r.msg == "application_rejection")
+    assert record.__dict__["error_code"] == "UPLOAD_LIMIT_EXCEEDED"

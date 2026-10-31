@@ -224,3 +224,4 @@ __marimo__/
 data/
 graphify*
 data-sample/
+.archify/

@@ -1,19 +1,29 @@
 """Application lifecycle, readiness and configuration checks."""
 
 import asyncio
+from pathlib import Path
 from urllib.parse import urlsplit
 
 import pytest
 
-from main import app, lifespan
+from main import create_app
 from shared.config.db import create_database_engine
-from shared.config.settings import AppSettings, DatabaseSettings
+from shared.config.settings import (
+    ENV_FILE,
+    AppSettings,
+    DatabaseSettings,
+    Settings,
+    get_settings,
+)
+from shared.middleware.upload_body_limit import UploadBodyLimitMiddleware
 from tests.test_ingest import request
 
 
 def test_application_lifespan_health_and_pool_closure() -> None:
+    app = create_app()
+
     async def scenario() -> None:
-        async with lifespan(app):
+        async with app.router.lifespan_context(app):
             assert (
                 await request(app, b"", content_type="", method="GET", path="/health")
             ).status == 200
@@ -23,16 +33,75 @@ def test_application_lifespan_health_and_pool_closure() -> None:
                 )
             ).status == 200
             schema = app.openapi()
-            assert "/filings" in schema["paths"]
+            assert "/v1/filings" in schema["paths"]
+            assert "/filings" not in schema["paths"]
             assert "ExceptionResponse" in schema["components"]["schemas"]
             assert "ExceptionDetail" in schema["components"]["schemas"]
             assert "ErrorResponse" not in schema["components"]["schemas"]
-        assert app.state.db_engine is None
+        assert app.state.resources is None
         assert (
             await request(app, b"", content_type="", method="GET", path="/health/db")
         ).status == 503
 
     asyncio.run(scenario())
+
+
+def test_upload_limit_guards_the_versioned_filings_route() -> None:
+    app = create_app()
+    limiter = next(m for m in app.user_middleware if m.cls is UploadBodyLimitMiddleware)
+    # The limiter path is a plain string; it must name the real upload route.
+    path = limiter.kwargs["path"]
+    assert path == "/v1/filings"
+    assert "post" in app.openapi()["paths"][path]
+
+
+def test_settings_getter_reads_the_environment_once() -> None:
+    assert get_settings() is get_settings()
+
+
+def test_env_file_does_not_depend_on_the_working_directory() -> None:
+    assert ENV_FILE == Path(__file__).resolve().parents[1] / ".env"
+
+
+def test_database_secrets_stay_out_of_repr() -> None:
+    settings = DatabaseSettings(
+        database_url="postgresql://user:s3cret@127.0.0.1/db",
+        postgres_password="s3cret",
+    )
+    assert "s3cret" not in repr(settings)
+    assert "s3cret" not in str(settings)
+    assert "s3cret" not in repr(Settings(database=settings))
+    assert settings.database_dsn == "postgresql://user:s3cret@127.0.0.1/db"
+
+
+@pytest.mark.parametrize(
+    "database",
+    [
+        {"database_url": None, "postgres_password": "clarifin"},
+        {"database_url": None, "postgres_password": "postgres"},
+        {"database_url": "postgresql://user:clarifin@127.0.0.1/db"},
+    ],
+)
+def test_prod_refuses_default_database_password(
+    database: dict[str, str | None],
+) -> None:
+    with pytest.raises(ValueError, match="APP_ENV=PROD"):
+        Settings(app=AppSettings(app_env="PROD"), database=DatabaseSettings(**database))
+
+    assert Settings(
+        app=AppSettings(app_env="DEV"), database=DatabaseSettings(**database)
+    )
+
+
+def test_prod_accepts_a_non_default_database_password() -> None:
+    assert Settings(
+        app=AppSettings(app_env="PROD"),
+        database=DatabaseSettings(database_url=None, postgres_password="n0t-default"),
+    )
+    assert Settings(
+        app=AppSettings(app_env="PROD"),
+        database=DatabaseSettings(database_url="postgresql://user:n0t@127.0.0.1/db"),
+    )
 
 
 def test_settings_read_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:

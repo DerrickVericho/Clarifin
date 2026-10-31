@@ -17,6 +17,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 import asyncpg
 import pytest
 from fastapi import FastAPI
+from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from starlette.types import Message, Scope
@@ -24,18 +25,14 @@ from starlette.types import Message, Scope
 from extraction.parser.extract import extract_package
 from extraction.parser.models import ExtractedPackage
 from extraction.repositories import FilingRepository
-from extraction.router import router
 from extraction.schemas import IngestResult
 from extraction.services import ExtractionService
 from extraction.validation import validate_and_extract as real_validate_and_extract
+from main import create_app
 from shared.config.db import create_database_engine
-from shared.config.settings import DatabaseSettings, UploadSettings
-from shared.exceptions.exception_handlers import configure_exception_handlers
-from shared.middleware.upload_body_limit import (
-    MULTIPART_OVERHEAD_BYTES,
-    UploadBodyLimitMiddleware,
-)
+from shared.config.settings import DatabaseSettings, Settings, UploadSettings
 from shared.models.financial_report import Filing as StoredFilingRecord
+from shared.resources import AppResources
 
 ROOT = Path(__file__).resolve().parents[1]
 SAMPLE_ARCHIVE = ROOT / "data-test/BBCAXBRL.zip"
@@ -52,12 +49,18 @@ async def database() -> AsyncIterator[AsyncEngine]:
         DatabaseSettings(db_pool_min_size=0, db_pool_max_size=1)
     )
     try:
-        async with raw_connection(engine) as connection:
-            # Temporary tables shadow public tables and vanish when this session closes.
-            await connection.execute(
-                (ROOT / "db/schema.sql")
-                .read_text()
-                .replace("CREATE TABLE", "CREATE TEMP TABLE")
+        try:
+            async with raw_connection(engine) as connection:
+                # Temporary tables shadow public tables and vanish when this session closes.
+                await connection.execute(
+                    (ROOT / "db/schema.sql")
+                    .read_text()
+                    .replace("CREATE TABLE", "CREATE TEMP TABLE")
+                )
+        except OSError as exc:
+            pytest.fail(
+                f"PostgreSQL is unreachable ({exc}); start it with `docker compose up -d db`",
+                pytrace=False,
             )
         yield engine
     finally:
@@ -109,7 +112,7 @@ async def request(
     *,
     content_type: str,
     method: str = "POST",
-    path: str = "/filings",
+    path: str = "/v1/filings",
     raise_server_exceptions: bool = True,
 ) -> HTTPResult:
     """Send real ASGI messages through the application and collect its response.
@@ -197,23 +200,10 @@ async def upload(app: FastAPI, archive: bytes, *, field: str = "file") -> HTTPRe
 
 
 def application(engine: AsyncEngine, limits: UploadSettings | None = None) -> FastAPI:
-    """Build the production upload boundary with real database state.
-
-    Args:
-        engine: PostgreSQL engine with isolated temporary tables.
-        limits: Test upload ceilings.
-    Returns:
-        Application using the production router and body limiter.
-    """
-    app = FastAPI()
-    app.state.db_sessions = sessions(engine)
-    app.state.upload_limits = limits or UploadSettings()
-    app.state.upload_body_max_bytes = (
-        app.state.upload_limits.upload_max_bytes + MULTIPART_OVERHEAD_BYTES
-    )
-    configure_exception_handlers(app)
-    app.add_middleware(UploadBodyLimitMiddleware, path="/filings")
-    app.include_router(router)
+    """Build the production application around the isolated test engine."""
+    upload_limits = limits or UploadSettings()
+    app = create_app(Settings(upload=upload_limits))
+    app.state.resources = AppResources(engine, sessions(engine), upload_limits)
     return app
 
 
@@ -363,7 +353,11 @@ def test_api_exceptions_limits_warnings_and_cleanup(
                 archive.writestr("1210000.html", "empty")
             result = await upload(app, stream.getvalue())
             assert result.status == 400
-            assert json.loads(result.body)["error"]["code"] == "MISSING_DEI"
+            assert json.loads(result.body)["error"] == {
+                "status_code": 400,
+                "code": "MISSING_DEI",
+                "message": "Package does not contain 1000000.html",
+            }
             invalid_filing = BytesIO()
             with ZipFile(invalid_filing, "w") as archive:
                 archive.writestr(
@@ -403,7 +397,7 @@ def test_api_exceptions_limits_warnings_and_cleanup(
                 ).ingest_package(BytesIO(package_zip()))
             ).warnings == ("example warning",)
             assert not list(tmp_path.glob("clarifin-ingest-*"))
-        app.state.db_sessions = None
+        app.state.resources = None
         unavailable = await upload(app, package_zip())
         assert unavailable.status == 503
         assert json.loads(unavailable.body)["error"]["code"] == "SERVICE_UNAVAILABLE"
@@ -514,5 +508,99 @@ def test_cancelled_ingest_waits_for_worker_and_cleans_up(
             assert not list(tmp_path.glob("clarifin-ingest-*"))
             async with raw_connection(pool) as connection:
                 assert await connection.fetchval("SELECT count(*) FROM filing") == 0
+
+    asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    "sqlstate,status,code",
+    [
+        ("08006", 503, "SERVICE_UNAVAILABLE"),  # connection_failure
+        ("53300", 503, "SERVICE_UNAVAILABLE"),  # too_many_connections
+        ("57P01", 503, "SERVICE_UNAVAILABLE"),  # admin_shutdown
+        ("57P03", 503, "SERVICE_UNAVAILABLE"),  # cannot_connect_now
+        ("23514", 500, "INGEST_FAILED"),  # check_violation
+        ("42501", 500, "INGEST_FAILED"),  # insufficient_privilege
+    ],
+)
+def test_database_server_error_is_classified_by_sqlstate(
+    sqlstate: str,
+    status: int,
+    code: str,
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+) -> None:
+    import tempfile
+
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+
+    async def scenario() -> None:
+        async with database() as pool:
+            async with raw_connection(pool) as connection:
+                # The real server raises this SQLSTATE through asyncpg mid-insert.
+                await connection.execute(
+                    f"""
+                    CREATE FUNCTION pg_temp.reject_filing() RETURNS trigger
+                    LANGUAGE plpgsql AS $$
+                    BEGIN
+                        RAISE EXCEPTION 'simulated server failure'
+                            USING ERRCODE = '{sqlstate}';
+                    END $$;
+                    CREATE TRIGGER reject_filing BEFORE INSERT ON filing
+                    FOR EACH ROW EXECUTE FUNCTION pg_temp.reject_filing();
+                    """
+                )
+            result = await upload(application(pool), package_zip())
+            assert result.status == status
+            assert json.loads(result.body)["error"]["code"] == code
+            assert b"simulated" not in result.body
+            async with raw_connection(pool) as connection:
+                for table in ("filing", "role", "fact", "disclosure"):
+                    assert (
+                        await connection.fetchval(f"SELECT count(*) FROM {table}") == 0
+                    )
+        assert not list(tmp_path.glob("clarifin-ingest-*"))
+
+    asyncio.run(scenario())
+
+
+def test_unreachable_database_answers_service_unavailable(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    import tempfile
+
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+
+    async def scenario() -> None:
+        refused = await create_database_engine(
+            DatabaseSettings(
+                database_url="postgresql://clarifin:secret@127.0.0.1:1/clarifin",
+                db_pool_min_size=0,
+            )
+        )
+        try:
+            result = await upload(application(refused), package_zip())
+        finally:
+            await refused.dispose()
+        assert result.status == 503
+        assert json.loads(result.body)["error"]["code"] == "SERVICE_UNAVAILABLE"
+        assert b"secret" not in result.body
+
+        async with database() as pool:
+            async with pool.connect() as connection:
+                pid = await connection.scalar(text("SELECT pg_backend_pid()"))
+            # Kill the pooled backend from a second session while it sits idle.
+            killer = await create_database_engine(DatabaseSettings())
+            try:
+                async with raw_connection(killer) as connection:
+                    assert await connection.fetchval(
+                        "SELECT pg_terminate_backend($1)", pid
+                    )
+            finally:
+                await killer.dispose()
+            result = await upload(application(pool), package_zip())
+            assert result.status == 503
+            assert json.loads(result.body)["error"]["code"] == "SERVICE_UNAVAILABLE"
+        assert not list(tmp_path.glob("clarifin-ingest-*"))
 
     asyncio.run(scenario())
