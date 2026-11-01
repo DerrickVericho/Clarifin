@@ -1,74 +1,91 @@
--- Clarifin fact store. Reasoning lives in docs/SCHEMA.md.
--- Runs on first `docker compose up`; ignored after that until `down -v`.
+BEGIN;
+
+CREATE TABLE alembic_version (
+    version_num VARCHAR(32) NOT NULL, 
+    CONSTRAINT alembic_version_pkc PRIMARY KEY (version_num)
+);
+
+-- Running upgrade  -> 0001
 
 CREATE TABLE filing (
-    id                          bigserial PRIMARY KEY,
-    source_sha256               char(64) UNIQUE NOT NULL,
-    ingested_at                 timestamptz NOT NULL DEFAULT now(),
-    ticker                      text NOT NULL,
-    entity_name                 text NOT NULL,
-    fiscal_year                 int NOT NULL,
-    quarter                     smallint NOT NULL CHECK (quarter BETWEEN 1 AND 4),
-    entry_point                 char(1) NOT NULL,
-    entity_main_industry        text NOT NULL,
-    sector                      text NOT NULL,
-    subsector                   text NOT NULL,
-    industry                    text NOT NULL,
-    subindustry                 text NOT NULL,
-    controlling_shareholder     text,
-    currency                    text NOT NULL,
-    conversion_rate             numeric,
-    level_of_rounding           text NOT NULL,
-    audit_status                text NOT NULL,
-    auditor_opinion             text,
-    warnings                    jsonb NOT NULL DEFAULT '[]'
+    id BIGSERIAL NOT NULL, 
+    source_sha256 CHAR(64) NOT NULL, 
+    ingested_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, 
+    ticker TEXT NOT NULL, 
+    entity_name TEXT NOT NULL, 
+    fiscal_year INTEGER NOT NULL, 
+    quarter SMALLINT NOT NULL, 
+    entry_point CHAR(1) NOT NULL, 
+    entity_main_industry TEXT NOT NULL, 
+    sector TEXT NOT NULL, 
+    subsector TEXT NOT NULL, 
+    industry TEXT NOT NULL, 
+    subindustry TEXT NOT NULL, 
+    controlling_shareholder TEXT, 
+    currency TEXT NOT NULL, 
+    conversion_rate NUMERIC, 
+    level_of_rounding TEXT NOT NULL, 
+    audit_status TEXT NOT NULL, 
+    auditor_opinion TEXT, 
+    warnings JSONB DEFAULT '[]' NOT NULL, 
+    CONSTRAINT filing_pkey PRIMARY KEY (id), 
+    CONSTRAINT filing_quarter_check CHECK (quarter BETWEEN 1 AND 4), 
+    CONSTRAINT filing_source_sha256_key UNIQUE (source_sha256)
 );
-
 
 CREATE TABLE role (
-    filing_id   bigint NOT NULL REFERENCES filing(id) ON DELETE CASCADE,
-    role_code   text NOT NULL,
-    role_title  text NOT NULL,
-    statement   text NOT NULL CHECK (statement IN
-                ('balance_sheet', 'income_statement', 'equity',
-                 'cash_flow', 'notes', 'unknown')),
-
-    PRIMARY KEY (filing_id, role_code)
+    filing_id BIGINT NOT NULL, 
+    role_code TEXT NOT NULL, 
+    role_title TEXT NOT NULL, 
+    statement TEXT NOT NULL, 
+    CONSTRAINT role_pkey PRIMARY KEY (filing_id, role_code), 
+    CONSTRAINT role_statement_check CHECK (statement IN ('balance_sheet', 'income_statement', 'equity', 'cash_flow', 'notes', 'unknown')), 
+    CONSTRAINT role_filing_id_fkey FOREIGN KEY(filing_id) REFERENCES filing (id) ON DELETE CASCADE
 );
-
 
 CREATE TABLE fact (
-    id           bigserial PRIMARY KEY,
-    filing_id    bigint NOT NULL,
-    role_code    text   NOT NULL,
-    concept      text   NOT NULL,
-    members      text[] NOT NULL DEFAULT '{}',
-    is_instant   boolean NOT NULL,
-    label        text,
-    unit         text   NOT NULL,
-    raw_text     text     NOT NULL,
-    raw_scale    int      NOT NULL,
-    raw_sign     smallint NOT NULL DEFAULT 1 CHECK (raw_sign IN (1, -1)),
-
-    -- Computed in Python by read_numeric(); Postgres only verifies.
-    value        numeric NOT NULL CHECK (
-                 value = raw_sign * replace(raw_text, ',', '')::numeric
-                                  * 10::numeric ^ raw_scale),
-
-    FOREIGN KEY (filing_id, role_code) REFERENCES role(filing_id, role_code) ON DELETE CASCADE
+    id BIGSERIAL NOT NULL, 
+    filing_id BIGINT NOT NULL, 
+    role_code TEXT NOT NULL, 
+    concept TEXT NOT NULL, 
+    members TEXT[] DEFAULT '{}' NOT NULL, 
+    is_instant BOOLEAN NOT NULL, 
+    label TEXT, 
+    unit TEXT NOT NULL, 
+    raw_text TEXT NOT NULL, 
+    raw_scale INTEGER NOT NULL, 
+    raw_sign SMALLINT DEFAULT 1 NOT NULL, 
+    value NUMERIC NOT NULL, 
+    CONSTRAINT fact_pkey PRIMARY KEY (id), 
+    CONSTRAINT fact_raw_sign_check CHECK (raw_sign IN (1, -1)), 
+    CONSTRAINT fact_check CHECK (value = raw_sign * replace(raw_text, ',', '')::numeric * 10::numeric ^ raw_scale), 
+    CONSTRAINT fact_filing_id_role_code_fkey FOREIGN KEY(filing_id, role_code) REFERENCES role (filing_id, role_code) ON DELETE CASCADE
 );
-
 
 CREATE TABLE disclosure (
-    id           bigserial PRIMARY KEY,
-
-    filing_id    bigint NOT NULL,
-    role_code    text   NOT NULL,
-    concept      text   NOT NULL,
-    members      text[] NOT NULL DEFAULT '{}',
-    is_instant   boolean NOT NULL,
-    label        text,
-    text         text   NOT NULL,
-
-    FOREIGN KEY (filing_id, role_code) REFERENCES role(filing_id, role_code) ON DELETE CASCADE
+    id BIGSERIAL NOT NULL, 
+    filing_id BIGINT NOT NULL, 
+    role_code TEXT NOT NULL, 
+    concept TEXT NOT NULL, 
+    members TEXT[] DEFAULT '{}' NOT NULL, 
+    is_instant BOOLEAN NOT NULL, 
+    label TEXT, 
+    text TEXT NOT NULL, 
+    CONSTRAINT disclosure_pkey PRIMARY KEY (id), 
+    CONSTRAINT disclosure_filing_id_role_code_fkey FOREIGN KEY(filing_id, role_code) REFERENCES role (filing_id, role_code) ON DELETE CASCADE
 );
+
+INSERT INTO alembic_version (version_num) VALUES ('0001') RETURNING alembic_version.version_num;
+
+-- Running upgrade 0001 -> 0002
+
+ALTER TABLE fact RENAME CONSTRAINT fact_check TO fact_value_check;
+
+CREATE INDEX fact_filing_id_role_code_idx ON fact (filing_id, role_code);
+
+CREATE INDEX disclosure_filing_id_role_code_idx ON disclosure (filing_id, role_code);
+
+UPDATE alembic_version SET version_num='0002' WHERE alembic_version.version_num = '0001';
+
+COMMIT;
+

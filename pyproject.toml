@@ -5,26 +5,29 @@ description = "Add your description here"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
-    "collection>=0.1.6",
     "fastapi>=0.116.0",
     "lxml>=6.1.2",
-    "pandas>=3.0.5",
     "asyncpg>=0.30.0",
     "uvicorn[standard]>=0.35.0",
     "python-multipart>=0.0.20",
     "sqlalchemy[asyncio]>=2.0,<3.0",
     "pydantic-settings>=2.16.1",
+    "alembic>=1.20.1",
 ]
 
 [dependency-groups]
 dev = [
     "asyncpg-stubs>=0.32.0",
-    "black>=26.10.1",
     "lxml-stubs>=0.5.1",
     "mypy>=2.3.1",
+    "pandas>=3.0.5",
     "pytest>=9.1.1",
     "ruff>=0.16.7",
 ]
+
+[tool.alembic]
+script_location = "%(here)s/db/migrations"
+prepend_sys_path = ["%(here)s/src"]
 
 [tool.mypy]
 strict = true
