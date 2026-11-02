@@ -10,7 +10,7 @@ from uuid import uuid4
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from shared.exceptions.exception_handlers import error_response
-from shared.logging import client_ip_context, request_id_context
+from shared.telemetry.logging import client_ip_context, request_id_context
 
 _REQUEST_ID_PATTERN = re.compile(rb"[A-Za-z0-9._-]{1,64}")
 _logger = logging.getLogger("clarifin.requests")

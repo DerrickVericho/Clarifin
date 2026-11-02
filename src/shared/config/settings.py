@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import tomllib
 from functools import lru_cache
 from pathlib import Path
 from typing import Literal
@@ -20,9 +21,16 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 # Anchored to the repository root so the working directory never decides whether it loads.
 ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
+PYPROJECT = ENV_FILE.parent / "pyproject.toml"
 
 # The code default and the Compose fallback; neither may reach a PROD database.
 DEFAULT_DATABASE_PASSWORDS = frozenset({"clarifin", "postgres"})
+
+
+def _project_version() -> str:
+    """Read the release version declared in `pyproject.toml`."""
+    with PYPROJECT.open("rb") as file:
+        return str(tomllib.load(file)["project"]["version"])
 
 
 class _EnvSettings(BaseSettings):
@@ -37,6 +45,7 @@ class AppSettings(_EnvSettings):
     """Application-wide runtime settings."""
 
     app_env: Literal["DEV", "PROD"] = "DEV"
+    app_version: str = Field(default_factory=_project_version)
 
 
 class DatabaseSettings(_EnvSettings):
@@ -85,12 +94,22 @@ class UploadSettings(_EnvSettings):
     upload_max_files: PositiveInt = 200
 
 
+class TelemetrySettings(_EnvSettings):
+    """Where metrics are exported; no endpoint means no export."""
+
+    # Compose passes an unset variable through as "", which must mean "not configured".
+    model_config = SettingsConfigDict(env_ignore_empty=True)
+
+    otel_exporter_otlp_endpoint: str | None = None
+
+
 class Settings(BaseModel):
     """Every settings group, read together and validated across groups."""
 
     app: AppSettings = Field(default_factory=AppSettings)
     database: DatabaseSettings = Field(default_factory=DatabaseSettings)
     upload: UploadSettings = Field(default_factory=UploadSettings)
+    telemetry: TelemetrySettings = Field(default_factory=TelemetrySettings)
 
     @model_validator(mode="after")
     def _reject_default_password_in_prod(self) -> Settings:

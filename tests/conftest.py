@@ -6,18 +6,20 @@ from zipfile import ZipFile
 
 import pytest
 
-from shared.config.settings import AppSettings, UploadSettings
+from shared.config.settings import AppSettings, TelemetrySettings, UploadSettings
 
 
 @pytest.fixture(autouse=True)
 def hermetic_settings(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keep app and upload settings at their defaults whatever the shell or `.env` says."""
+    """Keep app, upload and telemetry settings at their defaults whatever the shell says."""
     for name in list(os.environ):
-        if name == "APP_ENV" or name.startswith("UPLOAD_MAX_"):
+        if name in ("APP_ENV", "APP_VERSION") or name.startswith(
+            ("UPLOAD_MAX_", "OTEL_")
+        ):
             monkeypatch.delenv(name)
 
     # Database settings keep reading `.env`: integration tests need its DATABASE_URL.
-    for group in (AppSettings, UploadSettings):
+    for group in (AppSettings, UploadSettings, TelemetrySettings):
         monkeypatch.setitem(group.model_config, "env_file", None)
 
 

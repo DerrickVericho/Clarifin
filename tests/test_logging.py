@@ -9,12 +9,12 @@ from io import StringIO
 import pytest
 from starlette.types import Message, Receive, Scope, Send
 
-from shared.logging import JsonFormatter, configure_logging
 from shared.middleware.logging_middleware import RequestLogMiddleware
 from shared.middleware.upload_body_limit import (
     MULTIPART_OVERHEAD_BYTES,
     UploadBodyLimitMiddleware,
 )
+from shared.telemetry.logging import JsonFormatter, configure_logging
 
 
 def test_json_formatter_includes_context_and_safe_exception() -> None:
