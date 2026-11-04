@@ -91,12 +91,49 @@ The tag is also the opt-in: the Collector ships only lines that carry it, and tu
 the `service.name` resource attribute, which Loki indexes as the `service_name` label. A
 container without the tag option is not collected.
 
+Nginx writes its access log as one JSON object per request (`log_format json` in
+`nginx/nginx.conf`): time, client address, method, `uri` without the query string, status,
+sizes, `request_time`, upstream address, status and time, referer and user agent. Its
+`request_id` is the backend's `X-Request-ID` response header, so a proxied request has the
+same ID in the Nginx and backend logs; it is empty for responses not produced by the
+backend. The Nginx error log has no JSON format in the open-source build and stays plain
+text. PostgreSQL logs stay in its default plain-text format.
+
 ## Local stack
 
 The `ClarifinObservability` folder, next to this repository, holds the Compose project. It
 attaches to the `clarifin` network, so start this stack first, then that one, and set
 `OTEL_EXPORTER_OTLP_ENDPOINT=http://otel-collector:4318` for the backend. Grafana is at
-`http://127.0.0.1:3000` without a login, and Prometheus at `http://127.0.0.1:9090`.
+`http://127.0.0.1:3000`, and Prometheus at `http://127.0.0.1:9090`. Neither port is
+published beyond localhost; on a server, reach them through an SSH tunnel.
+
+### Grafana access
+
+Login is required; anonymous access and sign-up are off, and passwords follow Grafana's
+`password_policy` (12+ characters, mixed case, a digit and a symbol). The admin password
+and the `secret_key` that encrypts stored secrets come from `secrets/grafana_admin_password`
+and `secrets/grafana_secret_key` in the observability folder. Both files are gitignored;
+on Linux they must be readable by Grafana's uid 472.
+
+Grafana reads both values **only when it creates `grafana-data`**. Afterwards:
+
+- Change the admin password with
+  `docker compose exec -T grafana grafana cli admin reset-admin-password --password-from-stdin < secrets/grafana_admin_password`.
+- Never change `secret_key` on an existing volume: secrets already encrypted with the old key
+  become unreadable. With nothing to keep, delete the volume so Grafana starts fresh.
+
+Other users are created by the admin in the UI, with the Viewer role: dashboards are
+provisioned read-only from files, so editing happens in the JSON. Grafana cannot provision
+users from files; once more than one person needs access, use SSO instead of local users.
+
+### Log storage
+
+Loki runs on `loki/config.yaml` and stores chunks, index and WAL on the `loki-data` volume.
+Retention is time-based only: the compactor deletes data older than `retention_period`
+(30 days), so disk use is roughly the daily ingest times that period. The default
+ingestion limits stay in force so a runaway log loop is rejected instead of filling the disk.
+Moving to object storage means appending a schema period that names `s3`; existing periods
+are never edited.
 
 The Collector also sends `docker_stats` metrics for every running container (for example
 `container_memory_usage_total_bytes` with a `container_name` label) and exposes its own
