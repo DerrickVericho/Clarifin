@@ -19,6 +19,7 @@ silently let code and documentation diverge.
 | `docs/TAXONOMY.md` | How IDX XBRL packages are structured |
 | `docs/EXTRACTION_METHODOLOGY.md` | Extraction rules, failure behaviour, regression digests |
 | `docs/SCHEMA.md` | Reasoning behind the schema |
+| `docs/OBSERVABILITY.md` | Logs and metrics the backend emits, and the rules for new metrics |
 | `db/migrations/` | Schema changes, applied by Alembic. Wins over any DDL quoted in `SCHEMA.md` |
 | `db/schema.sql` | Generated from the migrations; never edited by hand |
 

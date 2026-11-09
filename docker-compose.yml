@@ -1,9 +1,17 @@
 name: clarifin
 
+x-logging: &logging
+  driver: json-file
+  options:
+    tag: "{{.Name}}"
+    max-size: "5m"
+    max-file: "3"
+
 services:
   nginx:
     image: nginx:1.30.6-alpine
     restart: unless-stopped
+    logging: *logging
 
     ports:
       - "127.0.0.1:${NGINX_PORT:-8080}:80"
@@ -27,6 +35,7 @@ services:
     container_name: clarifin-backend
     restart: unless-stopped
     init: true
+    logging: *logging
 
     # Never publish port 8000: trusting X-Forwarded-For from any peer ("*") is safe only
     # while Nginx is the backend's sole entry point. Migrations run first; with more than
@@ -47,6 +56,8 @@ services:
       UPLOAD_MAX_UNCOMPRESSED_BYTES: ${UPLOAD_MAX_UNCOMPRESSED_BYTES:-209715200}
       UPLOAD_MAX_FILE_BYTES: ${UPLOAD_MAX_FILE_BYTES:-26214400}
       UPLOAD_MAX_FILES: ${UPLOAD_MAX_FILES:-200}
+      # Empty disables metric export; the app runs the same without the observability stack.
+      OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
 
     networks:
       - clarifin
@@ -70,6 +81,7 @@ services:
     image: postgres:17
     container_name: clarifin-db
     restart: unless-stopped
+    logging: *logging
 
     # Values come from .env (see .env.example). The defaults after ":-" only
     environment:

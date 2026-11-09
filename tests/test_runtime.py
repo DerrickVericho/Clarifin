@@ -1,6 +1,7 @@
 """Application lifecycle, readiness and configuration checks."""
 
 import asyncio
+import tomllib
 from pathlib import Path
 from urllib.parse import urlsplit
 
@@ -10,9 +11,11 @@ from main import create_app
 from shared.config.db import create_database_engine
 from shared.config.settings import (
     ENV_FILE,
+    PYPROJECT,
     AppSettings,
     DatabaseSettings,
     Settings,
+    TelemetrySettings,
     get_settings,
 )
 from shared.middleware.upload_body_limit import UploadBodyLimitMiddleware
@@ -132,6 +135,18 @@ def test_settings_read_the_environment(monkeypatch: pytest.MonkeyPatch) -> None:
     monkeypatch.setenv("APP_ENV", "invalid")
     with pytest.raises(ValueError):
         AppSettings()
+    monkeypatch.delenv("APP_ENV")
+
+    project = tomllib.loads(PYPROJECT.read_text(encoding="utf-8"))["project"]
+    assert AppSettings().app_version == project["version"]
+    monkeypatch.setenv("APP_VERSION", "0.1.0+abc1234")
+    assert AppSettings().app_version == "0.1.0+abc1234"
+
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "http://collector:4318")
+    assert TelemetrySettings().otel_exporter_otlp_endpoint == "http://collector:4318"
+    # Compose passes an unset variable through as an empty string.
+    monkeypatch.setenv("OTEL_EXPORTER_OTLP_ENDPOINT", "")
+    assert TelemetrySettings().otel_exporter_otlp_endpoint is None
 
 
 def test_database_engine_uses_asyncpg_without_connecting() -> None:

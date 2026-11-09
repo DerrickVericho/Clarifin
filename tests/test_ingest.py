@@ -19,6 +19,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 import asyncpg
 import pytest
 from fastapi import FastAPI
+from opentelemetry.sdk.metrics import MeterProvider
 from sqlalchemy import text
 from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
@@ -201,10 +202,15 @@ async def upload(app: FastAPI, archive: bytes, *, field: str = "file") -> HTTPRe
     )
 
 
-def application(engine: AsyncEngine, limits: UploadSettings | None = None) -> FastAPI:
+def application(
+    engine: AsyncEngine,
+    limits: UploadSettings | None = None,
+    meter_provider: MeterProvider | None = None,
+) -> FastAPI:
     """Build the production application around the isolated test engine."""
     upload_limits = limits or UploadSettings()
-    app = create_app(Settings(upload=upload_limits))
+    meters = meter_provider or MeterProvider()
+    app = create_app(Settings(upload=upload_limits), meters)
     app.state.resources = AppResources(engine, sessions(engine), upload_limits)
     return app
 
