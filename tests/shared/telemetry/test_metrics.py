@@ -18,7 +18,13 @@ from opentelemetry.sdk.metrics.export import HistogramDataPoint, InMemoryMetricR
 from main import create_app
 from shared.config.settings import AppSettings, Settings, TelemetrySettings
 from shared.telemetry.metrics import create_meter_provider
-from tests.test_ingest import application, database, package_zip, request, upload
+from tests.extraction.test_ingest import (
+    application,
+    database,
+    package_zip,
+    request,
+    upload,
+)
 
 
 @dataclass

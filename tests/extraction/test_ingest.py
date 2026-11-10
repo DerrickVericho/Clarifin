@@ -37,7 +37,7 @@ from shared.config.settings import DatabaseSettings, Settings, UploadSettings
 from shared.models.financial_report import Filing as StoredFilingRecord
 from shared.resources import AppResources
 
-ROOT = Path(__file__).resolve().parents[1]
+ROOT = Path(__file__).resolve().parents[2]
 SAMPLE_ARCHIVE = ROOT / "data-test/BBCAXBRL.zip"
 
 

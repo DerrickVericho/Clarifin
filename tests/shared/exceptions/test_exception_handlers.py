@@ -29,7 +29,7 @@ from shared.exceptions.exception_handlers import (
     handle_unexpected_exception,
     handle_validation_exception,
 )
-from tests.test_ingest import request, upload
+from tests.extraction.test_ingest import request, upload
 
 
 @pytest.mark.parametrize(
