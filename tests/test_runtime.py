@@ -19,7 +19,7 @@ from shared.config.settings import (
     get_settings,
 )
 from shared.middleware.upload_body_limit import UploadBodyLimitMiddleware
-from tests.test_ingest import request
+from tests.extraction.test_ingest import request
 
 
 def test_application_lifespan_health_and_pool_closure() -> None:

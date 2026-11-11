@@ -14,14 +14,14 @@ services:
     logging: *logging
 
     ports:
-      - "127.0.0.1:${NGINX_PORT:-8080}:80"
+      - "0.0.0.0:${NGINX_PORT:-8080}:80"
 
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - ./nginx/conf.d:/etc/nginx/conf.d:ro
 
     networks:
-      - clarifin
+      - edge
 
     depends_on:
       backend:
@@ -60,6 +60,7 @@ services:
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
 
     networks:
+      - edge
       - clarifin
 
     depends_on:
@@ -110,5 +111,8 @@ volumes:
     name: clarifin-pgdata
 
 networks:
+  edge:
+    name: clarifin-edge
+
   clarifin:
     name: clarifin
