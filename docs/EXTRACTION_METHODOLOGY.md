@@ -2,7 +2,7 @@
 
 The contract between an IDX filing package and Clarifin's fact store.
 
-This document is written to be executed. Every step is mandatory unless marked optional, and every rule is stated as MUST / MUST NOT. Facts about the taxonomy itself live in [TAXONOMY.md](TAXONOMY.md); the tables the output lands in live in [SCHEMA.md](SCHEMA.md) and [`db/schema.sql`](../db/schema.sql). Neither is repeated here.
+This document is written to be executed. Every step is mandatory unless marked optional, and every rule is stated as MUST / MUST NOT. Facts about the taxonomy itself live in [TAXONOMY.md](TAXONOMY.md); the tables the output lands in live in [schema/SCHEMA.md](schema/SCHEMA.md), [schema/FILINGS.md](schema/FILINGS.md) and [`db/schema.sql`](../db/schema.sql). Neither is repeated here.
 
 The reference implementation is [`notebook/extract_bbca.ipynb`](../notebook/extract_bbca.ipynb). Every count in this document was measured by running that notebook's functions over all seven sampled packages, not estimated.
 
@@ -114,7 +114,7 @@ members = rest[1:]  # rest[0] is the role code, already on the fact
 
 **This rule drops no data.** Discarding any `contextRef` containing `_` would throw away 3,490 breakdown cells across the seven samples — 69% of everything kept. A grid cell is not noise: it is deposits by currency, equity movement by component, PPE by class. Those tables have no other representation in the filing.
 
-The full string MUST NOT be stored. Rejoining `base`, `role_code` and `members` reproduces it exactly on all 5,051 kept elements across the seven samples, which makes it reconstructible rather than storable (SCHEMA.md #4).
+The full string MUST NOT be stored. Rejoining `base`, `role_code` and `members` reproduces it exactly on all 5,051 kept elements across the seven samples, which makes it reconstructible rather than storable (schema/FILINGS.md #5).
 
 `members` order is **as filed** and MUST NOT be re-sorted, so two rows meaning the same cell compare equal. `len(members)` is the level in the grid hierarchy:
 
@@ -316,7 +316,7 @@ Measured coverage: **1,550 of 1,550 plain facts** across the seven samples carry
 
 On `(role_code, concept, members)` — the natural identity of a fact row. A rollforward tags the same number twice, once as *saldo awal* and once as *saldo akhir*.
 
-The collapse MUST verify the two values are equal before discarding one. Production raises `ConflictingFactException` on disagreement, including under `python -O`. They were identical in all seven samples (11 collapses in total), so it is lossless — and since the table carries no `UNIQUE` constraint (SCHEMA.md #5), that validation is the only thing standing between a parser bug and a silently doubled total.
+The collapse MUST verify the two values are equal before discarding one. Production raises `ConflictingFactException` on disagreement, including under `python -O`. They were identical in all seven samples (11 collapses in total), so it is lossless — and since the table carries no `UNIQUE` constraint (schema/FILINGS.md #6), that validation is the only thing standing between a parser bug and a silently doubled total.
 
 ### Step 9 — Isolate parse failures
 
@@ -401,7 +401,7 @@ The **columns** of the grid are concepts; the **rows** are member combinations. 
 | `facts` | `fact` | numeric parsed facts |
 | `disclosures` | `disclosure` | prose parsed facts |
 
-`shared/models/financial_report.py` maps the four tables with SQLAlchemy. `ParsedFiling` supplies the parent values; `shape_children` builds `Role`, `Fact`, and `Disclosure` instances. Tests compare mapped columns with the parsed filing contract and run inserts against temporary copies of the tables in `db/schema.sql`, which is generated from the Alembic migrations. Alembic, not the mappings, creates the production schema; see [SCHEMA.md](SCHEMA.md) section 8.
+`shared/models/financial_report.py` maps the four tables with SQLAlchemy. `ParsedFiling` supplies the parent values; `shape_children` builds `Role`, `Fact`, and `Disclosure` instances. Tests compare mapped columns with the parsed filing contract and run inserts against temporary copies of the tables in `db/schema.sql`, which is generated from the Alembic migrations. Alembic, not the mappings, creates the production schema; see [schema/SCHEMA.md](schema/SCHEMA.md) section 3.
 
 **`role` has to be collapsed.** `role_title` runs ~120 characters and rides on every fact — 1,517 copies for BBCA alone. The `role` table exists precisely so it is stored 5–35 times per filing instead. Verified across the seven packages: `role_code` determines both `role_title` and `statement`, so the collapse cannot lose anything; production raises `RoleIdentityException` on disagreement.
 

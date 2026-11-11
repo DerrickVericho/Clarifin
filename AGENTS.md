@@ -18,9 +18,10 @@ silently let code and documentation diverge.
 | `docs/PRODUCT.md` | Scope, services, user-facing behaviour |
 | `docs/TAXONOMY.md` | How IDX XBRL packages are structured |
 | `docs/EXTRACTION_METHODOLOGY.md` | Extraction rules, failure behaviour, regression digests |
-| `docs/SCHEMA.md` | Reasoning behind the schema |
+| `docs/schema/SCHEMA.md` | Tables by scope, their relations, and how the schema changes |
+| `docs/schema/<SCOPE>.md` | Columns of one scope (e.g. `FILINGS.md`): type, meaning, real rows, traps |
 | `docs/OBSERVABILITY.md` | Logs and metrics the backend emits, and the rules for new metrics |
-| `db/migrations/` | Schema changes, applied by Alembic. Wins over any DDL quoted in `SCHEMA.md` |
+| `db/migrations/` | Schema changes, applied by Alembic. Wins over any column detail in `docs/schema/` |
 | `db/schema.sql` | Generated from the migrations; never edited by hand |
 
 ## Commands
