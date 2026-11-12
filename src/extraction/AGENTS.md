@@ -36,8 +36,9 @@ configuration is read.
 Multipart form validation belongs to `router.py`, the only module here that touches HTTP;
 `validation.py` checks the ZIP's content, paths and resource limits after the upload is
 accepted. The router also rejects the upload with `IngestUnavailableException` when the
-application has no resources (`shared.resources.get_resources` returns nothing), after the multipart check so that a
-malformed request still answers 422. `ExtractionService` therefore always owns a
+application has no resources (`shared.resources.get_resources` returns nothing). Authentication
+(`auth.dependencies.require_role`) runs first and needs the database, so without resources it
+already answers 503 before any multipart or validation error. `ExtractionService` therefore always owns a
 repository and never signals missing infrastructure through an I/O error.
 Only SQLAlchemy table mappings live in `shared/models/financial_report.py`.
 Parser records stay in `parser/models.py`, persistence records in `records.py`,

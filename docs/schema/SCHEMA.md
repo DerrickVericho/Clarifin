@@ -11,6 +11,7 @@ Mappings: `src/shared/models/`. Applied by: `db/migrations/`. Generated DDL: `db
 | scope | tables | detail |
 |---|---|---|
 | filings | `filing`, `role`, `fact`, `disclosure` | [FILINGS.md](FILINGS.md) |
+| auth | `api_key` | [AUTH.md](AUTH.md) |
 
 A new scope gets its own file here and a row in this table.
 
@@ -30,6 +31,9 @@ filing  ──►  role  ──┬──►  fact
 | `role` | role file in the package | `(filing_id, role_code)` | `filing(id)` | cascade |
 | `fact` | reported number | `id` | `role(filing_id, role_code)` | cascade |
 | `disclosure` | prose text or member name | `id` | `role(filing_id, role_code)` | cascade |
+| `api_key` | machine credential | `id`; unique `name`, unique `key_sha256` | — | — |
+
+`api_key` stands alone: no table references it and it references none.
 
 ---
 

@@ -29,7 +29,13 @@ from shared.exceptions.exception_handlers import (
     handle_unexpected_exception,
     handle_validation_exception,
 )
-from tests.extraction.test_ingest import request, upload
+from tests.extraction.test_ingest import (
+    HTTPResult,
+    application,
+    database,
+    request,
+    upload,
+)
 
 
 @pytest.mark.parametrize(
@@ -212,9 +218,12 @@ def test_framework_http_errors_have_shared_shape_and_preserve_headers() -> None:
 
 
 def test_request_validation_uses_shared_shape_without_echoing_input() -> None:
-    app = create_app()
+    async def scenario() -> HTTPResult:
+        # Validation runs only after the caller is authenticated against the database.
+        async with database() as pool:
+            return await upload(application(pool), b"secret", field="wrong")
 
-    result = asyncio.run(upload(app, b"secret", field="wrong"))
+    result = asyncio.run(scenario())
     body = json.loads(result.body)
     assert result.status == 422
     assert body["error"]["status_code"] == 422
@@ -285,7 +294,7 @@ def test_upload_without_resources_uses_global_handler(state: object) -> None:
         "error": {
             "status_code": 503,
             "code": "SERVICE_UNAVAILABLE",
-            "message": "Filing ingestion is temporarily unavailable",
+            "message": "Authentication is temporarily unavailable",
         }
     }
 

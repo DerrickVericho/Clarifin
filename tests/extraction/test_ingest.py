@@ -6,9 +6,9 @@ import asyncio
 import errno
 import json
 import socket
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from decimal import Decimal
 from io import BytesIO
 from pathlib import Path
@@ -25,6 +25,7 @@ from sqlalchemy.exc import DBAPIError
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from starlette.types import Message, Scope
 
+from auth.services import hash_secret
 from extraction.parser.extract import extract_package
 from extraction.parser.models import ExtractedPackage
 from extraction.repositories import FilingRepository
@@ -39,6 +40,9 @@ from shared.resources import AppResources
 
 ROOT = Path(__file__).resolve().parents[2]
 SAMPLE_ARCHIVE = ROOT / "data-test/BBCAXBRL.zip"
+
+# Lives only in each test's temporary api_key table; never a real credential.
+TEST_API_KEY = "test-uploader-secret"
 
 
 @asynccontextmanager
@@ -59,6 +63,11 @@ async def database() -> AsyncIterator[AsyncEngine]:
                     (ROOT / "db/schema.sql")
                     .read_text()
                     .replace("CREATE TABLE", "CREATE TEMP TABLE")
+                )
+                await connection.execute(
+                    "INSERT INTO api_key (name, key_sha256, role) "
+                    "VALUES ('test-uploader', $1, 'uploader')",
+                    hash_secret(TEST_API_KEY),
                 )
         except OSError as exc:
             pytest.fail(
@@ -107,6 +116,7 @@ class HTTPResult:
 
     status: int
     body: bytes
+    headers: list[tuple[bytes, bytes]] = field(default_factory=list)
 
 
 async def request(
@@ -117,6 +127,7 @@ async def request(
     method: str = "POST",
     path: str = "/v1/filings",
     raise_server_exceptions: bool = True,
+    headers: Sequence[tuple[bytes, bytes]] = ((b"x-api-key", TEST_API_KEY.encode()),),
 ) -> HTTPResult:
     """Send real ASGI messages through the application and collect its response.
 
@@ -132,6 +143,7 @@ async def request(
     position = 0
     status = 0
     output = bytearray()
+    response_headers: list[tuple[bytes, bytes]] = []
     scope: Scope = {
         "type": "http",
         "asgi": {"version": "3.0"},
@@ -142,7 +154,7 @@ async def request(
         "raw_path": path.encode(),
         "query_string": b"",
         "root_path": "",
-        "headers": [(b"content-type", content_type.encode())],
+        "headers": [(b"content-type", content_type.encode()), *headers],
         "client": ("127.0.0.1", 1000),
         "server": ("localhost", 80),
     }
@@ -171,6 +183,7 @@ async def request(
         nonlocal status
         if message["type"] == "http.response.start":
             status = message["status"]
+            response_headers.extend(message.get("headers", []))
         elif message["type"] == "http.response.body":
             output.extend(message.get("body", b""))
 
@@ -179,10 +192,16 @@ async def request(
     except Exception:
         if raise_server_exceptions or status != 500:
             raise
-    return HTTPResult(status, bytes(output))
+    return HTTPResult(status, bytes(output), response_headers)
 
 
-async def upload(app: FastAPI, archive: bytes, *, field: str = "file") -> HTTPResult:
+async def upload(
+    app: FastAPI,
+    archive: bytes,
+    *,
+    field: str = "file",
+    headers: Sequence[tuple[bytes, bytes]] = ((b"x-api-key", TEST_API_KEY.encode()),),
+) -> HTTPResult:
     """Send a ZIP under a multipart file field.
 
     Args:
@@ -198,7 +217,10 @@ async def upload(app: FastAPI, archive: bytes, *, field: str = "file") -> HTTPRe
         + b"\r\n--boundary--\r\n"
     )
     return await request(
-        app, body, content_type="multipart/form-data; boundary=boundary"
+        app,
+        body,
+        content_type="multipart/form-data; boundary=boundary",
+        headers=headers,
     )
 
 
@@ -410,8 +432,8 @@ def test_api_exceptions_limits_warnings_and_cleanup(
         assert unavailable.status == 503
         assert json.loads(unavailable.body)["error"]["code"] == "SERVICE_UNAVAILABLE"
         assert b"password" not in unavailable.body
-        # Request errors still answer before availability, even with no database.
-        assert (await upload(app, package_zip(), field="wrong")).status == 422
+        # Authentication needs the database, so it answers before request errors.
+        assert (await upload(app, package_zip(), field="wrong")).status == 503
         assert not list(tmp_path.glob("clarifin-ingest-*"))
 
     asyncio.run(scenario())

@@ -16,7 +16,7 @@ from sqlalchemy.engine import Connection, make_url
 
 from shared.config.db import create_database_engine
 from shared.config.settings import DatabaseSettings
-from shared.models import financial_report  # noqa: F401  registers the tables
+from shared.models import api_key, financial_report  # noqa: F401  registers the tables
 from shared.models.base import Base
 
 ROOT = Path(__file__).resolve().parents[1]
