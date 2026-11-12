@@ -34,6 +34,8 @@ class JsonFormatter(logging.Formatter):
             "error_code",
             "error_type",
             "error_message",
+            "principal",
+            "role",
         ):
             if name in record.__dict__:
                 fields[name] = record.__dict__[name]

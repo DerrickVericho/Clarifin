@@ -1,5 +1,6 @@
 """Application failures that carry their own code, status and safe message."""
 
+from collections.abc import Mapping
 from typing import ClassVar
 
 
@@ -9,6 +10,7 @@ class AppException(Exception):
     code: ClassVar[str] = "INTERNAL_ERROR"
     status_code: ClassVar[int] = 500
     default_message: ClassVar[str] = "Internal server error"
+    headers: ClassVar[Mapping[str, str] | None] = None
 
     def __init__(self, message: str | None = None) -> None:
         """Use the class's safe default unless public detail is supplied."""

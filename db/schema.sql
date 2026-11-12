@@ -87,5 +87,23 @@ CREATE INDEX disclosure_filing_id_role_code_idx ON disclosure (filing_id, role_c
 
 UPDATE alembic_version SET version_num='0002' WHERE alembic_version.version_num = '0001';
 
+-- Running upgrade 0002 -> 0003
+
+CREATE TABLE api_key (
+    id BIGSERIAL NOT NULL, 
+    name TEXT NOT NULL, 
+    key_sha256 CHAR(64) NOT NULL, 
+    role TEXT NOT NULL, 
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, 
+    revoked_at TIMESTAMP WITH TIME ZONE, 
+    CONSTRAINT api_key_pkey PRIMARY KEY (id), 
+    CONSTRAINT api_key_role_check CHECK (role IN ('admin', 'uploader')), 
+    CONSTRAINT api_key_key_sha256_check CHECK (key_sha256 ~ '^[0-9a-f]{64}$'), 
+    CONSTRAINT api_key_name_key UNIQUE (name), 
+    CONSTRAINT api_key_key_sha256_key UNIQUE (key_sha256)
+);
+
+UPDATE alembic_version SET version_num='0003' WHERE alembic_version.version_num = '0002';
+
 COMMIT;
 

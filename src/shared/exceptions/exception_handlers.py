@@ -72,7 +72,9 @@ def app_error_response(failure: AppException) -> JSONResponse:
     _logger.info(
         "application_rejection", extra={**fields, "error_message": str(failure)}
     )
-    return error_response(failure.status_code, failure.code, str(failure))
+    return error_response(
+        failure.status_code, failure.code, str(failure), headers=failure.headers
+    )
 
 
 async def handle_app_exception(_request: Request, exc: Exception) -> JSONResponse:

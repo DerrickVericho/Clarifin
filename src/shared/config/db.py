@@ -2,12 +2,28 @@
 
 from __future__ import annotations
 
+import socket
 from contextlib import AsyncExitStack
 
 from sqlalchemy.engine import make_url
+from sqlalchemy.exc import DBAPIError, InterfaceError
+from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from sqlalchemy.ext.asyncio import AsyncEngine, create_async_engine
 
 from shared.config.settings import DatabaseSettings
+
+# SQLSTATE classes for connection exception, insufficient resources and operator
+# intervention. The asyncpg dialect raises these as plain DBAPIError, never as
+# OperationalError, so the server's code is the only reliable signal.
+UNAVAILABLE_SQLSTATE_PREFIXES = ("08", "53", "57P")
+
+UNREACHABLE_ERRORS = (
+    InterfaceError,
+    PoolTimeoutError,
+    ConnectionError,
+    TimeoutError,
+    socket.gaierror,
+)
 
 
 async def create_database_engine(settings: DatabaseSettings) -> AsyncEngine:
@@ -30,3 +46,17 @@ async def create_database_engine(settings: DatabaseSettings) -> AsyncEngine:
         raise
 
     return engine
+
+
+def is_database_unavailable(failure: Exception) -> bool:
+    """Tell whether a failure means PostgreSQL is unreachable or refusing work."""
+    if isinstance(failure, UNREACHABLE_ERRORS):
+        return True
+
+    if isinstance(failure, DBAPIError):
+        sqlstate = getattr(failure.orig, "sqlstate", None)
+        return isinstance(sqlstate, str) and sqlstate.startswith(
+            UNAVAILABLE_SQLSTATE_PREFIXES
+        )
+
+    return False
