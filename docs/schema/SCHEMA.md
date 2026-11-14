@@ -11,7 +11,7 @@ Mappings: `src/shared/models/`. Applied by: `db/migrations/`. Generated DDL: `db
 | scope | tables | detail |
 |---|---|---|
 | filings | `filing`, `role`, `fact`, `disclosure` | [FILINGS.md](FILINGS.md) |
-| auth | `api_key` | [AUTH.md](AUTH.md) |
+| auth | `api_key`, `app_user`, `user_session` | [AUTH.md](AUTH.md) |
 
 A new scope gets its own file here and a row in this table.
 
@@ -23,6 +23,8 @@ A new scope gets its own file here and a row in this table.
 filing  ──►  role  ──┬──►  fact
                      │
                      └──►  disclosure
+
+app_user  ──►  user_session
 ```
 
 | table | one row per | key | references | on delete |
@@ -32,8 +34,10 @@ filing  ──►  role  ──┬──►  fact
 | `fact` | reported number | `id` | `role(filing_id, role_code)` | cascade |
 | `disclosure` | prose text or member name | `id` | `role(filing_id, role_code)` | cascade |
 | `api_key` | machine credential | `id`; unique `name`, unique `key_sha256` | — | — |
+| `app_user` | person allowed to sign in with Google | `id`; unique `email`, unique `google_sub` | — | — |
+| `user_session` | browser login | `id`; unique `token_sha256` | `app_user(id)` | restrict |
 
-`api_key` stands alone: no table references it and it references none.
+`api_key` stands alone: no table references it and it references none. Users are disabled, never deleted, so `user_session` keeps the default `RESTRICT`.
 
 ---
 

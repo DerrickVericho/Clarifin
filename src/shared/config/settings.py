@@ -25,6 +25,8 @@ PYPROJECT = ENV_FILE.parent / "pyproject.toml"
 
 # The code default and the Compose fallback; neither may reach a PROD database.
 DEFAULT_DATABASE_PASSWORDS = frozenset({"clarifin", "postgres"})
+# The Compose fallback, and "" for a Redis that asks for no password at all.
+DEFAULT_REDIS_PASSWORDS = frozenset({"clarifin", ""})
 
 
 def _project_version() -> str:
@@ -85,6 +87,12 @@ class DatabaseSettings(_EnvSettings):
         )
 
 
+class RedisSettings(_EnvSettings):
+    """Redis connection that holds which browser sessions are active."""
+
+    redis_url: SecretStr = SecretStr("redis://:clarifin@127.0.0.1:6379/0")
+
+
 class UploadSettings(_EnvSettings):
     """Resource ceilings applied before and during ZIP extraction."""
 
@@ -108,18 +116,34 @@ class Settings(BaseModel):
 
     app: AppSettings = Field(default_factory=AppSettings)
     database: DatabaseSettings = Field(default_factory=DatabaseSettings)
+    redis: RedisSettings = Field(default_factory=RedisSettings)
     upload: UploadSettings = Field(default_factory=UploadSettings)
     telemetry: TelemetrySettings = Field(default_factory=TelemetrySettings)
 
     @model_validator(mode="after")
     def _reject_default_password_in_prod(self) -> Settings:
-        """Refuse to run in PROD against a database with a well-known password."""
-        password = unquote(urlsplit(self.database.database_dsn).password or "")
-        if self.app.app_env == "PROD" and password in DEFAULT_DATABASE_PASSWORDS:
+        """Refuse to run in PROD against a database or Redis with a well-known password."""
+        if self.app.app_env != "PROD":
+            return self
+
+        database_password = _url_password(self.database.database_dsn)
+        if database_password in DEFAULT_DATABASE_PASSWORDS:
             raise ValueError(
                 "APP_ENV=PROD requires a non-default POSTGRES_PASSWORD or DATABASE_URL"
             )
+
+        redis_password = _url_password(self.redis.redis_url.get_secret_value())
+        if redis_password in DEFAULT_REDIS_PASSWORDS:
+            raise ValueError(
+                "APP_ENV=PROD requires a non-default password in REDIS_URL"
+            )
+
         return self
+
+
+def _url_password(url: str) -> str:
+    """Return the decoded password of a connection URL, or "" when it has none."""
+    return unquote(urlsplit(url).password or "")
 
 
 @lru_cache

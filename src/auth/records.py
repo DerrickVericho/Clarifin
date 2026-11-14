@@ -9,6 +9,7 @@ class AccessRole(StrEnum):
 
     ADMIN = "admin"
     UPLOADER = "uploader"
+    USER = "user"
 
 
 @dataclass(frozen=True)

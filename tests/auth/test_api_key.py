@@ -59,6 +59,8 @@ def test_table_rejects_bad_role_raw_secret_and_duplicates() -> None:
                     insert, "agent", hash_secret(TEST_API_KEY), "admin"
                 )
 
+            await connection.execute(insert, "reader", digest, "user")
+
     asyncio.run(scenario())
 
 
@@ -223,6 +225,24 @@ def test_role_check_admits_allowed_roles_and_logs_the_caller(
     ]
     assert callers == [("test-uploader", "uploader"), ("operator", "admin")]
     assert all(TEST_API_KEY not in record.getMessage() for record in caplog.records)
+
+
+def test_user_role_may_not_upload() -> None:
+    async def scenario() -> HTTPResult:
+        async with database() as pool:
+            reader = await ApiKeyService(sessions(pool)).issue_key(
+                "reader", AccessRole.USER
+            )
+            return await upload(
+                application(pool),
+                b"unread package",
+                headers=((API_KEY, reader.encode()),),
+            )
+
+    result = asyncio.run(scenario())
+
+    assert result.status == 403
+    assert json.loads(result.body)["error"]["code"] == "FORBIDDEN"
 
 
 def test_cli_creates_lists_and_revokes_keys() -> None:

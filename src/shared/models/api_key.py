@@ -7,13 +7,16 @@ from sqlalchemy.orm import Mapped, mapped_column
 
 from shared.models.base import Base
 
+# Mirrors auth.records.AccessRole; every credential table checks the same roles.
+ROLE_CHECK = "role IN ('admin', 'uploader', 'user')"
+
 
 class ApiKey(Base):
     """One machine credential, stored only as the SHA-256 of its secret."""
 
     __tablename__ = "api_key"
     __table_args__ = (
-        CheckConstraint("role IN ('admin', 'uploader')", name="api_key_role_check"),
+        CheckConstraint(ROLE_CHECK, name="api_key_role_check"),
         # Rejects a raw secret stored by mistake: only a lowercase hex digest fits.
         CheckConstraint(
             "key_sha256 ~ '^[0-9a-f]{64}$'", name="api_key_key_sha256_check"

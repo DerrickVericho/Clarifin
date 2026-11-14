@@ -45,6 +45,7 @@ From the host (Git Bash), against the database in `.env`: `PYTHONPATH=src uv run
 
 | Role | May |
 |---|---|
+| `user` | sign in; may not upload (reading reports is its future use) |
 | `uploader` | upload filings |
 | `admin` | upload filings and, later, administrative endpoints |
 
@@ -121,7 +122,7 @@ Missing/incorrect `file` fields return 422 with `REQUEST_VALIDATION_ERROR` and s
 
 ## Limits
 
-All settings are positive integers, loaded at startup. Every environment variable the application reads is declared in `src/shared/config/settings.py`, grouped as `AppSettings`, `DatabaseSettings` and `UploadSettings`; each field is named after its variable. A root `Settings` model holds the three groups as `app`, `database` and `upload`; `create_app()` reads it once through `get_settings()`, cached with `functools.lru_cache`, unless a test passes its own `Settings`, and hands each group to the code that needs it. A test that changes the environment constructs a settings class directly. That module is also the only place `.env` is loaded; the path is the repository root's `.env`, whatever the working directory, and a missing file is ignored. A variable set in the process environment overrides the file. `DATABASE_URL` and `POSTGRES_PASSWORD` are secrets: their values are masked in `repr`, logs and tracebacks, and only the DSN passed to the database engine contains them. With `APP_ENV=PROD` the application refuses to start while the database password is a well-known default (`clarifin`, the code default, or `postgres`, the Compose fallback). `UploadSettings` holds the ceilings below and their defaults:
+All settings are positive integers, loaded at startup. Every environment variable the application reads is declared in `src/shared/config/settings.py`, grouped as `AppSettings`, `DatabaseSettings`, `RedisSettings`, `UploadSettings` and `TelemetrySettings`; each field is named after its variable. A root `Settings` model holds the groups as `app`, `database`, `redis`, `upload` and `telemetry`; `create_app()` reads it once through `get_settings()`, cached with `functools.lru_cache`, unless a test passes its own `Settings`, and hands each group to the code that needs it. A test that changes the environment constructs a settings class directly. That module is also the only place `.env` is loaded; the path is the repository root's `.env`, whatever the working directory, and a missing file is ignored. A variable set in the process environment overrides the file. `DATABASE_URL` and `POSTGRES_PASSWORD` are secrets: their values are masked in `repr`, logs and tracebacks, and only the DSN passed to the database engine contains them. With `APP_ENV=PROD` the application refuses to start while the database password is a well-known default (`clarifin`, the code default, or `postgres`, the Compose fallback). `REDIS_URL` (default `redis://:clarifin@127.0.0.1:6379/0`; Compose points it at the `redis` service) is a secret too, and PROD refuses it while its password is `clarifin` or empty. Nothing reads Redis yet; browser sessions will. `UploadSettings` holds the ceilings below and their defaults:
 
 | Environment variable | Default |
 |---|---|
