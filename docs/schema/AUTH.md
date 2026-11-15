@@ -42,12 +42,12 @@ revoked_at    NULL
 
 ## 2. `app_user`
 
-One row per person allowed to sign in with Google. The terminal adds the row before the person's first login; nobody can sign up.
+One row per person who signs in with Google. The first login of a new verified email creates the row with role `user`; the terminal can also add a row with any role beforehand, and raises roles later.
 
 | column | type | null | constraint / default | meaning |
 |---|---|---|---|---|
 | `id` | `bigint` | no | PK, generated | surrogate key |
-| `email` | `text` | no | `UNIQUE`; `email = lower(email)` | address the allowlist matches on the first login |
+| `email` | `text` | no | `UNIQUE`; `email = lower(email)` | address a pre-registered row is matched on at the first login |
 | `google_sub` | `text` | yes | `UNIQUE` | Google's stable account id; NULL until the first login stores it |
 | `role` | `text` | no | `IN ('admin', 'uploader', 'user')` | what the person may do |
 | `created_at` | `timestamptz` | no | `now()` | when the person was added |
@@ -97,5 +97,5 @@ user_agent    Mozilla/5.0 …
 **Traps**
 
 - **The cookie token is never stored**, only its SHA-256, exactly as for `api_key`. A database leak yields no usable session.
-- **Revoking updates both places.** Delete the Redis key first, then set `revoked_at`; a row with `revoked_at` NULL whose Redis key is gone is simply expired or logged out by TTL.
+- **Revoking updates both places.** `revoked_at` is set and the Redis key deleted in one database transaction that commits only after Redis succeeds, so a Redis failure never leaves a session marked revoked while it still authenticates. A row with `revoked_at` NULL whose Redis key is gone simply expired.
 - **No index on `user_id` yet.** Only disabling a user reads by it; add one if the table grows large.

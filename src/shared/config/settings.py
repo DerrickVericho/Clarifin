@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import secrets
 import tomllib
 from functools import lru_cache
 from pathlib import Path
@@ -23,9 +24,8 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
 PYPROJECT = ENV_FILE.parent / "pyproject.toml"
 
-# The code default and the Compose fallback; neither may reach a PROD database.
+# No default password is allowed to PROD
 DEFAULT_DATABASE_PASSWORDS = frozenset({"clarifin", "postgres"})
-# The Compose fallback, and "" for a Redis that asks for no password at all.
 DEFAULT_REDIS_PASSWORDS = frozenset({"clarifin", ""})
 
 
@@ -93,6 +93,34 @@ class RedisSettings(_EnvSettings):
     redis_url: SecretStr = SecretStr("redis://:clarifin@127.0.0.1:6379/0")
 
 
+class AuthSettings(_EnvSettings):
+    """Google sign-in and the browser session cookie it starts."""
+
+    # Compose passes an unset variable through as "", which must mean "not configured".
+    model_config = SettingsConfigDict(env_ignore_empty=True)
+
+    google_client_id: str | None = None
+    google_client_secret: SecretStr | None = None
+    google_redirect_uri: str | None = None
+    # Signs the short-lived OAuth state cookie. Unset means a random key per process, which
+    # only breaks a login caught mid-flight by a restart; set it to run several workers.
+    oauth_state_secret: SecretStr = Field(
+        default_factory=lambda: SecretStr(secrets.token_urlsafe(32))
+    )
+
+    session_ttl_hours: PositiveInt = 168
+    session_cookie_secure: bool = True
+
+    @property
+    def app_origin(self) -> str | None:
+        """The browser origin the API is served from, taken from the redirect URI."""
+        if not self.google_redirect_uri:
+            return None
+
+        parts = urlsplit(self.google_redirect_uri)
+        return f"{parts.scheme}://{parts.netloc}"
+
+
 class UploadSettings(_EnvSettings):
     """Resource ceilings applied before and during ZIP extraction."""
 
@@ -117,6 +145,7 @@ class Settings(BaseModel):
     app: AppSettings = Field(default_factory=AppSettings)
     database: DatabaseSettings = Field(default_factory=DatabaseSettings)
     redis: RedisSettings = Field(default_factory=RedisSettings)
+    auth: AuthSettings = Field(default_factory=AuthSettings)
     upload: UploadSettings = Field(default_factory=UploadSettings)
     telemetry: TelemetrySettings = Field(default_factory=TelemetrySettings)
 

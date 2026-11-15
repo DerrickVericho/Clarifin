@@ -34,9 +34,15 @@ from extraction.services import ExtractionService
 from extraction.validation import validate_and_extract as real_validate_and_extract
 from main import create_app
 from shared.config.db import create_database_engine
-from shared.config.settings import DatabaseSettings, Settings, UploadSettings
+from shared.config.settings import (
+    AuthSettings,
+    DatabaseSettings,
+    RedisSettings,
+    Settings,
+    UploadSettings,
+)
 from shared.models.financial_report import Filing as StoredFilingRecord
-from shared.resources import AppResources
+from shared.resources import AppResources, create_redis_client
 
 ROOT = Path(__file__).resolve().parents[2]
 SAMPLE_ARCHIVE = ROOT / "data-test/BBCAXBRL.zip"
@@ -228,12 +234,23 @@ def application(
     engine: AsyncEngine,
     limits: UploadSettings | None = None,
     meter_provider: MeterProvider | None = None,
+    *,
+    auth: AuthSettings | None = None,
+    redis: RedisSettings | None = None,
 ) -> FastAPI:
     """Build the production application around the isolated test engine."""
     upload_limits = limits or UploadSettings()
+    auth_settings = auth or AuthSettings()
     meters = meter_provider or MeterProvider()
-    app = create_app(Settings(upload=upload_limits), meters)
-    app.state.resources = AppResources(engine, sessions(engine), upload_limits)
+    app = create_app(Settings(upload=upload_limits, auth=auth_settings), meters)
+    # The client connects lazily, so tests that never use a session never reach Redis.
+    app.state.resources = AppResources(
+        engine,
+        sessions(engine),
+        upload_limits,
+        create_redis_client(redis or RedisSettings()),
+        auth_settings,
+    )
     return app
 
 

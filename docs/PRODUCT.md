@@ -22,7 +22,7 @@ The MVP is two independent services. Each is useful without the other, which is 
 
 **What the user gets back.** A confirmation naming the issuer, the period, and how many facts were stored — plus any warnings raised during the run.
 
-The implemented interface is synchronous `POST /v1/filings`, accepting one ZIP via multipart field `file`. It returns 201 for a committed filing or 200 for an existing duplicate. Only a caller holding an API key with the `admin` or `uploader` role may upload; keys are issued and revoked from the terminal, never over HTTP. See [API.md](API.md) for request/response fields, limits and failure codes.
+The implemented interface is synchronous `POST /v1/filings`, accepting one ZIP via multipart field `file`. It returns 201 for a committed filing or 200 for an existing duplicate. Only a caller with the `admin` or `uploader` role may upload: a machine through an API key, or a person signed in with Google in the browser. Any Google account with a verified email can sign up, and starts as `user`, which cannot upload. Keys are issued and revoked, and people's roles raised or accounts disabled, from the terminal, never over HTTP. See [API.md](API.md) for request/response fields, limits and failure codes.
 
 **Behaviour that matters to the user:**
 

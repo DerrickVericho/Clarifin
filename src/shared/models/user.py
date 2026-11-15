@@ -20,12 +20,12 @@ from shared.models.base import Base
 
 
 class AppUser(Base):
-    """One person allowed to sign in, added from the terminal before their first login."""
+    """One person who signs in with Google, created on their first login or from the terminal."""
 
     __tablename__ = "app_user"
     __table_args__ = (
         CheckConstraint(ROLE_CHECK, name="app_user_role_check"),
-        # One spelling per address, so the allowlist lookup never misses on case.
+        # One spelling per address, so the email lookup never misses on case.
         CheckConstraint("email = lower(email)", name="app_user_email_check"),
     )
 

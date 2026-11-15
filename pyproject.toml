@@ -16,6 +16,10 @@ dependencies = [
     "opentelemetry-sdk>=1.45.2",
     "opentelemetry-exporter-otlp-proto-http>=1.45.2",
     "opentelemetry-instrumentation-fastapi>=0.66b2",
+    "authlib>=1.9.6",
+    "httpx>=0.28.1",
+    "itsdangerous>=2.2.0",
+    "redis>=8.1.0",
 ]
 
 [dependency-groups]
@@ -38,6 +42,11 @@ disallow_any_explicit = true
 explicit_package_bases = true
 mypy_path = "src"
 plugins = ["pydantic.mypy"]
+
+# Authlib ships no type information; auth/google.py keeps it behind typed functions.
+[[tool.mypy.overrides]]
+module = ["authlib.*"]
+ignore_missing_imports = true
 
 [tool.pydantic-mypy]
 init_forbid_extra = true
