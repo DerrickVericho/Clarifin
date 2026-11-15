@@ -3,7 +3,7 @@
 from collections.abc import Awaitable, Callable
 from functools import lru_cache
 
-import httpx
+import httpx2
 from authlib.integrations.starlette_client import (
     OAuth,
     OAuthError,
@@ -38,7 +38,7 @@ async def verify_callback(request: Request, settings: AuthSettings) -> GoogleIde
     """Exchange the callback's code and return the ID token's verified claims."""
     try:
         token = await google_client(settings).authorize_access_token(request)
-    except (OAuthError, JoseError, httpx.HTTPError) as exc:
+    except (OAuthError, JoseError, httpx2.HTTPError) as exc:
         # A denied consent, a stale state cookie or a bad token all end the same way.
         raise LoginRejected("google_error") from exc
 

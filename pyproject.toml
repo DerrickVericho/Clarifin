@@ -17,9 +17,9 @@ dependencies = [
     "opentelemetry-exporter-otlp-proto-http>=1.45.2",
     "opentelemetry-instrumentation-fastapi>=0.66b2",
     "authlib>=1.9.6",
-    "httpx>=0.28.1",
     "itsdangerous>=2.2.0",
     "redis>=8.1.0",
+    "httpx2>=2.16.0",
 ]
 
 [dependency-groups]
