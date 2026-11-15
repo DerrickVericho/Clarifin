@@ -28,8 +28,8 @@ remains ignored by Git and is not required to run the test suite.
 
 ## Continuous integration
 
-`.github/workflows/ci.yml` runs Ruff, mypy and pytest with a disposable PostgreSQL
-service, then builds the backend Docker image without publishing it. It runs on pull
+`.github/workflows/ci.yml` runs Ruff, mypy and pytest with disposable PostgreSQL
+and Redis services, then builds the backend Docker image without publishing it. It runs on pull
 requests to `main`, pushes to `main` or `feat/**`, and manual workflow runs. The
 checked-in BBCA archive makes the tests independent of local `data-sample/` files
 and live IDX downloads.
