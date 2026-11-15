@@ -114,7 +114,7 @@ errors, and refactoring that keeps behaviour unchanged.
 - Adding a migration or changing `db/schema.sql`
 - Adding a feature package or layer, or changing the import direction
 - Changing a contract: HTTP API, filing identity hash, expected regression digests
-- Code and docs disagree
+- Code and docs disagree, or code and `PLAN.md` / the Eraser diagrams disagree
 - Irreversible or outward-facing actions: `docker compose down -v`, dropping or truncating
   data, `git push`, `git commit`
 

@@ -21,9 +21,14 @@ from auth.errors import (
 from auth.records import AccessRole, Principal
 from auth.services import ApiKeyService, hash_secret
 from shared.config.db import create_database_engine
-from shared.config.settings import DatabaseSettings, UploadSettings
+from shared.config.settings import (
+    AuthSettings,
+    DatabaseSettings,
+    RedisSettings,
+    UploadSettings,
+)
 from shared.exceptions.exception_handlers import configure_exception_handlers
-from shared.resources import AppResources
+from shared.resources import AppResources, create_redis_client
 from tests.extraction.test_ingest import (
     TEST_API_KEY,
     HTTPResult,
@@ -58,6 +63,8 @@ def test_table_rejects_bad_role_raw_secret_and_duplicates() -> None:
                 await connection.execute(
                     insert, "agent", hash_secret(TEST_API_KEY), "admin"
                 )
+
+            await connection.execute(insert, "reader", digest, "user")
 
     asyncio.run(scenario())
 
@@ -190,7 +197,13 @@ def test_role_check_admits_allowed_roles_and_logs_the_caller(
 
     async def scenario() -> tuple[HTTPResult, HTTPResult]:
         async with database() as pool:
-            probe.state.resources = AppResources(pool, sessions(pool), UploadSettings())
+            probe.state.resources = AppResources(
+                pool,
+                sessions(pool),
+                UploadSettings(),
+                create_redis_client(RedisSettings()),
+                AuthSettings(),
+            )
             admin = await ApiKeyService(sessions(pool)).issue_key(
                 "operator", AccessRole.ADMIN
             )
@@ -225,14 +238,35 @@ def test_role_check_admits_allowed_roles_and_logs_the_caller(
     assert all(TEST_API_KEY not in record.getMessage() for record in caplog.records)
 
 
+def test_user_role_may_not_upload() -> None:
+    async def scenario() -> HTTPResult:
+        async with database() as pool:
+            reader = await ApiKeyService(sessions(pool)).issue_key(
+                "reader", AccessRole.USER
+            )
+            return await upload(
+                application(pool),
+                b"unread package",
+                headers=((API_KEY, reader.encode()),),
+            )
+
+    result = asyncio.run(scenario())
+
+    assert result.status == 403
+    assert json.loads(result.body)["error"]["code"] == "FORBIDDEN"
+
+
 def test_cli_creates_lists_and_revokes_keys() -> None:
     async def scenario() -> list[str]:
         async with database() as pool:
             factory = sessions(pool)
+            redis = create_redis_client(RedisSettings())
 
             async def command(*argv: str) -> str:
                 """Run one CLI command against the isolated database."""
-                return await cli.execute(cli.build_parser().parse_args(argv), factory)
+                return await cli.execute(
+                    cli.build_parser().parse_args(argv), factory, redis
+                )
 
             created = await command("create", "agent-upload", "--role", "uploader")
             secret = created.rsplit(" ", 1)[-1]

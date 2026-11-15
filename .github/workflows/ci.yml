@@ -19,6 +19,8 @@ jobs:
     timeout-minutes: 15
     env:
       DATABASE_URL: postgresql://clarifin_ci:clarifin_ci@127.0.0.1:5432/clarifin_ci
+      # Service containers cannot set requirepass, so this Redis has no password.
+      REDIS_URL: redis://127.0.0.1:6379/0
     services:
       postgres:
         image: postgres:17
@@ -32,6 +34,15 @@ jobs:
           --health-cmd "pg_isready -U clarifin_ci -d clarifin_ci"
           --health-interval 5s
           --health-timeout 5s
+          --health-retries 10
+      redis:
+        image: redis:8-alpine
+        ports:
+          - 6379:6379
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s
+          --health-timeout 3s
           --health-retries 10
     steps:
       - name: Check out repository
