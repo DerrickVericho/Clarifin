@@ -87,5 +87,61 @@ CREATE INDEX disclosure_filing_id_role_code_idx ON disclosure (filing_id, role_c
 
 UPDATE alembic_version SET version_num='0002' WHERE alembic_version.version_num = '0001';
 
+-- Running upgrade 0002 -> 0003
+
+CREATE TABLE api_key (
+    id BIGSERIAL NOT NULL, 
+    name TEXT NOT NULL, 
+    key_sha256 CHAR(64) NOT NULL, 
+    role TEXT NOT NULL, 
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, 
+    revoked_at TIMESTAMP WITH TIME ZONE, 
+    CONSTRAINT api_key_pkey PRIMARY KEY (id), 
+    CONSTRAINT api_key_role_check CHECK (role IN ('admin', 'uploader')), 
+    CONSTRAINT api_key_key_sha256_check CHECK (key_sha256 ~ '^[0-9a-f]{64}$'), 
+    CONSTRAINT api_key_name_key UNIQUE (name), 
+    CONSTRAINT api_key_key_sha256_key UNIQUE (key_sha256)
+);
+
+UPDATE alembic_version SET version_num='0003' WHERE alembic_version.version_num = '0002';
+
+-- Running upgrade 0003 -> 0004
+
+ALTER TABLE api_key DROP CONSTRAINT api_key_role_check;
+
+ALTER TABLE api_key ADD CONSTRAINT api_key_role_check CHECK (role IN ('admin', 'uploader', 'user'));
+
+CREATE TABLE app_user (
+    id BIGSERIAL NOT NULL, 
+    email TEXT NOT NULL, 
+    google_sub TEXT, 
+    role TEXT NOT NULL, 
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, 
+    disabled_at TIMESTAMP WITH TIME ZONE, 
+    CONSTRAINT app_user_pkey PRIMARY KEY (id), 
+    CONSTRAINT app_user_role_check CHECK (role IN ('admin', 'uploader', 'user')), 
+    CONSTRAINT app_user_email_check CHECK (email = lower(email)), 
+    CONSTRAINT app_user_email_key UNIQUE (email), 
+    CONSTRAINT app_user_google_sub_key UNIQUE (google_sub)
+);
+
+CREATE TABLE user_session (
+    id BIGSERIAL NOT NULL, 
+    user_id BIGINT NOT NULL, 
+    token_sha256 CHAR(64) NOT NULL, 
+    created_at TIMESTAMP WITH TIME ZONE DEFAULT now() NOT NULL, 
+    expires_at TIMESTAMP WITH TIME ZONE NOT NULL, 
+    revoked_at TIMESTAMP WITH TIME ZONE, 
+    client_ip INET, 
+    user_agent TEXT, 
+    CONSTRAINT user_session_pkey PRIMARY KEY (id), 
+    CONSTRAINT user_session_token_sha256_check CHECK (token_sha256 ~ '^[0-9a-f]{64}$'), 
+    CONSTRAINT user_session_expires_at_check CHECK (expires_at > created_at), 
+    CONSTRAINT user_session_user_id_fkey FOREIGN KEY(user_id) REFERENCES app_user (id), 
+    CONSTRAINT user_session_token_sha256_key UNIQUE (token_sha256)
+);
+
+UPDATE alembic_version SET version_num='0004' WHERE alembic_version.version_num = '0003';
+
 COMMIT;
 

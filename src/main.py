@@ -9,17 +9,12 @@ from fastapi import FastAPI
 from opentelemetry.sdk.metrics import MeterProvider
 from sqlalchemy.ext.asyncio import async_sessionmaker
 
-from extraction.router import router as extraction_router
+from router import router
 from shared.config.db import create_database_engine
 from shared.config.settings import Settings, get_settings
 from shared.exceptions.exception_handlers import configure_exception_handlers
-from shared.health import router as health_router
-from shared.middleware.logging_middleware import RequestLogMiddleware
-from shared.middleware.upload_body_limit import (
-    MULTIPART_OVERHEAD_BYTES,
-    UploadBodyLimitMiddleware,
-)
-from shared.resources import AppResources
+from shared.middleware import configure_middleware
+from shared.resources import AppResources, create_redis_client
 from shared.telemetry.logging import configure_logging
 from shared.telemetry.metrics import (
     create_meter_provider,
@@ -39,29 +34,27 @@ def create_app(
         """Open the database resources for the application's lifetime."""
         configure_logging(config.app.app_env)
         engine = await create_database_engine(config.database)
+        redis = create_redis_client(config.redis)
 
         application.state.resources = AppResources(
             engine=engine,
             sessions=async_sessionmaker(engine, expire_on_commit=False),
             upload_limits=config.upload,
+            redis=redis,
+            auth=config.auth,
         )
         try:
             yield
         finally:
             application.state.resources = None
+            await redis.aclose()
             await engine.dispose()
             meters.shutdown()
 
     app = FastAPI(title="Clarifin", version=config.app.app_version, lifespan=lifespan)
     configure_exception_handlers(app)
-    app.add_middleware(
-        UploadBodyLimitMiddleware,
-        path="/v1/filings",
-        max_bytes=config.upload.upload_max_bytes + MULTIPART_OVERHEAD_BYTES,
-    )
-    app.add_middleware(RequestLogMiddleware)
-    app.include_router(health_router)
-    app.include_router(extraction_router, prefix="/v1")
+    configure_middleware(app, config)
+    app.include_router(router)
     instrument_app(app, meters)
 
     return app

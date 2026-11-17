@@ -225,3 +225,4 @@ data/
 graphify*
 data-sample/
 .archify/
+requirements-audit.txt

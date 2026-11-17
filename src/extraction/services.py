@@ -5,15 +5,12 @@ from __future__ import annotations
 import asyncio
 import errno
 import logging
-import socket
 from collections.abc import Callable, Sequence
 from dataclasses import replace
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from typing import BinaryIO
 
-from sqlalchemy.exc import DBAPIError, InterfaceError
-from sqlalchemy.exc import TimeoutError as PoolTimeoutError
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from starlette.concurrency import run_in_threadpool
 
@@ -29,14 +26,10 @@ from extraction.parser.models import ExtractedPackage, ParsedFact
 from extraction.records import ChildRecords, StoredFiling
 from extraction.repositories import FilingRepository
 from extraction.validation import validate_and_extract
+from shared.config.db import is_database_unavailable
 from shared.config.settings import UploadSettings
 from shared.exceptions.errors import AppException
 from shared.models.financial_report import Disclosure, Fact, Role
-
-# SQLSTATE classes for connection exception, insufficient resources and operator
-# intervention. The asyncpg dialect raises these as plain DBAPIError, never as
-# OperationalError, so the server's code is the only reliable signal.
-UNAVAILABLE_SQLSTATE_PREFIXES = ("08", "53", "57P")
 
 
 async def _run_blocking[**P, T](
@@ -94,26 +87,11 @@ class ExtractionService:
                 return await self.persist_package(parsed)
         except AppException:
             raise
-        except (
-            InterfaceError,
-            PoolTimeoutError,
-            ConnectionError,
-            TimeoutError,
-            socket.gaierror,
-        ) as exc:
-            raise IngestUnavailableException() from exc
-        except OSError as exc:
-            if exc.errno == errno.ENOSPC:
-                raise IngestUnavailableException() from exc
-            raise IngestFailedException() from exc
-        except DBAPIError as exc:
-            sqlstate = getattr(exc.orig, "sqlstate", None)
-            if isinstance(sqlstate, str) and sqlstate.startswith(
-                UNAVAILABLE_SQLSTATE_PREFIXES
+        except Exception as exc:
+            if is_database_unavailable(exc) or (
+                isinstance(exc, OSError) and exc.errno == errno.ENOSPC
             ):
                 raise IngestUnavailableException() from exc
-            raise IngestFailedException() from exc
-        except Exception as exc:
             raise IngestFailedException() from exc
 
     async def persist_package(self, package: ExtractedPackage) -> StoredFiling:

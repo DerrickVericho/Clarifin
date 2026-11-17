@@ -5,18 +5,34 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from fastapi import Request
+from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
-from shared.config.settings import UploadSettings
+from shared.config.settings import AuthSettings, RedisSettings, UploadSettings
+
+# A hung Redis must fail a cookie request quickly instead of stalling it.
+REDIS_TIMEOUT_SECONDS = 2.0
 
 
 @dataclass(frozen=True)
 class AppResources:
-    """The database engine, its session factory and the upload limits of a running app."""
+    """The database, Redis and the per-request settings of a running app."""
 
     engine: AsyncEngine
     sessions: async_sessionmaker[AsyncSession]
     upload_limits: UploadSettings
+    redis: Redis
+    auth: AuthSettings
+
+
+def create_redis_client(settings: RedisSettings) -> Redis:
+    """Create a Redis client that connects lazily, on its first command."""
+    return Redis.from_url(
+        settings.redis_url.get_secret_value(),
+        decode_responses=True,
+        socket_timeout=REDIS_TIMEOUT_SECONDS,
+        socket_connect_timeout=REDIS_TIMEOUT_SECONDS,
+    )
 
 
 def get_resources(request: Request) -> AppResources | None:

@@ -6,6 +6,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import pytest
+from pydantic import SecretStr
 
 from main import create_app
 from shared.config.db import create_database_engine
@@ -14,12 +15,17 @@ from shared.config.settings import (
     PYPROJECT,
     AppSettings,
     DatabaseSettings,
+    RedisSettings,
     Settings,
     TelemetrySettings,
     get_settings,
 )
 from shared.middleware.upload_body_limit import UploadBodyLimitMiddleware
 from tests.extraction.test_ingest import request
+
+# Non-default credentials, so a PROD check fails only on the setting under test.
+SAFE_DATABASE = DatabaseSettings(database_url="postgresql://user:n0t@127.0.0.1/db")
+SAFE_REDIS = RedisSettings(redis_url=SecretStr("redis://:n0t-default@127.0.0.1:6379/0"))
 
 
 def test_application_lifespan_health_and_pool_closure() -> None:
@@ -88,8 +94,12 @@ def test_database_secrets_stay_out_of_repr() -> None:
 def test_prod_refuses_default_database_password(
     database: dict[str, str | None],
 ) -> None:
-    with pytest.raises(ValueError, match="APP_ENV=PROD"):
-        Settings(app=AppSettings(app_env="PROD"), database=DatabaseSettings(**database))
+    with pytest.raises(ValueError, match="POSTGRES_PASSWORD"):
+        Settings(
+            app=AppSettings(app_env="PROD"),
+            database=DatabaseSettings(**database),
+            redis=SAFE_REDIS,
+        )
 
     assert Settings(
         app=AppSettings(app_env="DEV"), database=DatabaseSettings(**database)
@@ -100,10 +110,28 @@ def test_prod_accepts_a_non_default_database_password() -> None:
     assert Settings(
         app=AppSettings(app_env="PROD"),
         database=DatabaseSettings(database_url=None, postgres_password="n0t-default"),
+        redis=SAFE_REDIS,
     )
     assert Settings(
         app=AppSettings(app_env="PROD"),
         database=DatabaseSettings(database_url="postgresql://user:n0t@127.0.0.1/db"),
+        redis=SAFE_REDIS,
+    )
+
+
+@pytest.mark.parametrize(
+    "redis_url",
+    ["redis://:clarifin@127.0.0.1:6379/0", "redis://127.0.0.1:6379/0"],
+)
+def test_prod_refuses_default_or_missing_redis_password(redis_url: str) -> None:
+    redis = RedisSettings(redis_url=SecretStr(redis_url))
+
+    with pytest.raises(ValueError, match="REDIS_URL"):
+        Settings(app=AppSettings(app_env="PROD"), database=SAFE_DATABASE, redis=redis)
+
+    assert Settings(app=AppSettings(app_env="DEV"), database=SAFE_DATABASE, redis=redis)
+    assert Settings(
+        app=AppSettings(app_env="PROD"), database=SAFE_DATABASE, redis=SAFE_REDIS
     )
 
 
