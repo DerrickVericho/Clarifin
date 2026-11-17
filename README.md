@@ -34,6 +34,16 @@ requests to `main`, pushes to `main` or `feat/**`, and manual workflow runs. The
 checked-in BBCA archive makes the tests independent of local `data-sample/` files
 and live IDX downloads.
 
+`.github/workflows/audit.yml` audits the exact versions in `uv.lock` with
+`pip-audit` against the PyPI advisory database. It runs every Monday at 01:00 UTC,
+because advisories appear without any change here, and on any push or pull request
+that changes `uv.lock`. Run it locally with:
+
+```bash
+uv export --frozen --no-emit-project --format requirements-txt -o requirements-audit.txt
+uvx pip-audit==2.10.1 --disable-pip --require-hashes -r requirements-audit.txt
+```
+
 To block merges until CI passes, protect `main` in GitHub and require the `tests`
 status check. Require a pull request as well if direct pushes to `main` should be
 blocked: a `push` workflow runs after the push, not before it. For a local check

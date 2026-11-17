@@ -1,0 +1,39 @@
+name: Dependency audit
+
+# Advisories appear without any change here, so a weekly run catches them; a lockfile
+# change is audited at once instead of waiting for the next week.
+on:
+  schedule:
+    - cron: "0 1 * * 1"
+  push:
+    branches:
+      - main
+      - feat/**
+    paths:
+      - uv.lock
+  pull_request:
+    branches:
+      - main
+    paths:
+      - uv.lock
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  pip-audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+      - name: Set up Python and uv
+        uses: astral-sh/setup-uv@bec219d24cd3e171d82865faccec33120bb574f4 # v10.1.0
+        with:
+          python-version: "3.12"
+      - name: Export the locked dependencies with their hashes
+        run: uv export --frozen --no-emit-project --format requirements-txt -o requirements-audit.txt
+      # --disable-pip audits exactly the locked versions instead of resolving anew.
+      - name: Audit against the PyPI advisory database
+        run: uvx pip-audit==2.10.1 --disable-pip --require-hashes --progress-spinner off -r requirements-audit.txt

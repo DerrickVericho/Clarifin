@@ -33,6 +33,9 @@ from shared.models.api_key import ApiKey
 from shared.models.user import AppUser
 
 SECRET_BYTES = 32
+# Marks a leaked key as Clarifin's to a reader or a secret scanner. Keys issued before the
+# prefix still authenticate, because lookup is by the digest of the whole string.
+API_KEY_PREFIX = "clf_"
 UNIQUE_VIOLATION = "23505"
 SESSION_KEY_PREFIX = "session:"
 
@@ -49,7 +52,7 @@ class ApiKeyService:
         if not name.strip():
             raise InvalidApiKeyNameException()
 
-        secret = secrets.token_urlsafe(SECRET_BYTES)
+        secret = API_KEY_PREFIX + secrets.token_urlsafe(SECRET_BYTES)
 
         try:
             async with self.repository.sessions() as session, session.begin():
