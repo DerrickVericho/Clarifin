@@ -32,8 +32,9 @@ revoked_at    NULL
 **Traps**
 
 - **The secret is never stored.** Only `python -m auth.cli create` sees it, and prints it once. A lost secret cannot be recovered: revoke the key and issue a new one.
-- **SHA-256, not a slow password hash.** The secret is 32 random bytes from `secrets.token_urlsafe`, so it cannot be guessed; a slow hash would only cost a lookup on every request. Never store a human-chosen password in this table.
-- **The hex `CHECK` guards against storing a raw secret.** A secret is 43 URL-safe characters, so it fails the pattern.
+- **SHA-256, not a slow password hash.** The secret is `clf_` plus 32 random bytes from `secrets.token_urlsafe`, so it cannot be guessed; a slow hash would only cost a lookup on every request. Never store a human-chosen password in this table.
+- **The digest covers the prefix.** `key_sha256` hashes the whole string, `clf_` included. Keys issued before the prefix existed have none and still authenticate; nothing in this table tells the two apart.
+- **The hex `CHECK` guards against storing a raw secret.** A secret is 47 characters (43 without the prefix) and not hex, so it fails the pattern.
 - **Revoking never deletes.** The row keeps its `name`, so a revoked name cannot be reused; issue the replacement under a new name.
 - **No key is ever seeded by a migration.** Migrations run in every environment, so a seeded key would be a known credential in production. Tests insert their own keys into temporary tables.
 - **`user`, `uploader`, `admin`.** The upload endpoint admits `uploader` and `admin`; `user` is refused with 403. Future administrative endpoints admit only `admin`, so an agent should hold `uploader`. Migration 0004 added `user` to this `CHECK`; downgrading it fails while a key holds `user`.

@@ -19,7 +19,7 @@ from auth.errors import (
     UnauthenticatedException,
 )
 from auth.records import AccessRole, Principal
-from auth.services import ApiKeyService, hash_secret
+from auth.services import API_KEY_PREFIX, ApiKeyService, hash_secret
 from shared.config.db import create_database_engine
 from shared.config.settings import (
     AuthSettings,
@@ -74,6 +74,8 @@ def test_issued_key_authenticates_until_revoked() -> None:
         async with database() as pool:
             service = ApiKeyService(sessions(pool))
             secret = await service.issue_key("agent-upload", AccessRole.UPLOADER)
+            assert secret.startswith(API_KEY_PREFIX)
+            assert len(secret) == len(API_KEY_PREFIX) + 43
 
             principal = await service.authenticate(secret)
             assert principal == Principal("agent-upload", AccessRole.UPLOADER)
