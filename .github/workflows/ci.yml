@@ -5,6 +5,13 @@ on:
     branches:
       - main
       - "feat/**"
+    # Docs-only pushes skip CI. Pull requests keep no path filter: a skipped workflow
+    # would leave the required `tests` check pending and block the merge.
+    paths-ignore:
+      - "**.md"
+      - "docs/**"
+      - "notes/**"
+      - "notebook/**"
   pull_request:
     branches:
       - main
