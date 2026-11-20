@@ -3,7 +3,7 @@
 ---
 
 Upload IDX XBRL filings with `POST /v1/filings`; parsing and persistence are deterministic.
-See [API setup and usage](docs/API.md) and [product scope](docs/PRODUCT.md).
+See the [HTTP API contract](docs/API.md), [running and administration](docs/OPERATIONS.md) and [product scope](docs/PRODUCT.md).
 
 Run the backend and PostgreSQL without a local Python process:
 
@@ -30,7 +30,10 @@ remains ignored by Git and is not required to run the test suite.
 
 `.github/workflows/ci.yml` runs Ruff, mypy and pytest with disposable PostgreSQL
 and Redis services, then builds the backend Docker image without publishing it. It runs on pull
-requests to `main`, pushes to `main` or `feat/**`, and manual workflow runs. The
+requests to `main`, pushes to `main` or `feat/**`, and manual workflow runs. A push that
+changes only Markdown files or `docs/`, `notes/`, `notebook/` or `graphify-out/` skips
+CI; pull requests always run it, because a skipped workflow would leave the required
+`tests` check pending. The
 checked-in BBCA archive makes the tests independent of local `data-sample/` files
 and live IDX downloads.
 
@@ -47,4 +50,4 @@ uvx pip-audit==2.10.1 --disable-pip --require-hashes -r requirements-audit.txt
 To block merges until CI passes, protect `main` in GitHub and require the `tests`
 status check. Require a pull request as well if direct pushes to `main` should be
 blocked: a `push` workflow runs after the push, not before it. For a local check
-before pushing a branch, run the verification commands in [API.md](docs/API.md#verification).
+before pushing a branch, run the verification commands in [OPERATIONS.md](docs/OPERATIONS.md#verification).

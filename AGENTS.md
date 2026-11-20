@@ -20,6 +20,9 @@ silently let code and documentation diverge.
 | `docs/EXTRACTION_METHODOLOGY.md` | Extraction rules, failure behaviour, regression digests |
 | `docs/schema/SCHEMA.md` | Tables by scope, their relations, and how the schema changes |
 | `docs/schema/<SCOPE>.md` | Columns of one scope (e.g. `FILINGS.md`): type, meaning, real rows, traps |
+| `docs/API.md` | HTTP contract for callers: auth, CSRF, error codes, one section per endpoint. Field shapes live in the generated OpenAPI schema (`/api/openapi.json`) |
+| `docs/OPERATIONS.md` | Running, proxy and networks, key and user administration, configuration, verification |
+| `docs/ARCHITECTURE.md` | Backend composition, request flow, exception design, file responsibilities |
 | `docs/OBSERVABILITY.md` | Logs and metrics the backend emits, and the rules for new metrics |
 | `db/migrations/` | Schema changes, applied by Alembic. Wins over any column detail in `docs/schema/` |
 | `db/schema.sql` | Generated from the migrations; never edited by hand |

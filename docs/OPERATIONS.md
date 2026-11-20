@@ -1,0 +1,86 @@
+# Operations
+
+How to run, configure and administer the backend. The HTTP contract is in [API.md](API.md); the code structure is in [ARCHITECTURE.md](ARCHITECTURE.md); logs and metrics are in [OBSERVABILITY.md](OBSERVABILITY.md).
+
+## Run with Docker Compose
+
+```powershell
+Copy-Item .env.example .env
+docker compose up -d --build
+docker compose ps
+```
+
+The backend defaults to `APP_ENV=PROD` under Compose and then refuses to start with a default database password. `.env.example` sets `APP_ENV=DEV`; a production `.env` must set a real `POSTGRES_PASSWORD`.
+
+Rebuild after source or dependency changes:
+
+```powershell
+docker compose up -d --build backend
+docker compose logs -f backend
+```
+
+The backend container applies Alembic migrations (`db/migrations/`) before Uvicorn starts. `GET /health` is its Docker health check.
+
+## Proxy and networks
+
+The Nginx container listens at `http://127.0.0.1:8080` by default; set `NGINX_PORT` to change its local host port. It routes `/api/` to the backend after removing that prefix. The backend uses `/api` as its ASGI root path (`--root-path /api`) so the interactive docs at `/api/docs` load their schema, `/api/openapi.json`, through the proxy. The `/` route expects a future `frontend` service listening on port 80 on the `edge` network; until then it returns 502 without preventing Nginx from starting. The current proxy is local HTTP only.
+
+The proxy accepts bodies up to 26 MiB; increase that ceiling alongside the application upload limits (below) if those limits change. Nginx mounts `nginx/nginx.conf` and `nginx/conf.d/` read-only.
+
+Compose uses two networks. `edge` (Docker name `clarifin-edge`) holds Nginx and the backend; `clarifin` holds the backend, PostgreSQL and the observability stack. Only the backend joins both, so Nginx cannot reach PostgreSQL directly. The backend listens on port 8000 only inside these networks; no backend port is published to the host. Nginx reaches it by the `backend` service name. Nginx overwrites `X-Forwarded-For` with the caller's address, and uvicorn runs with `--forwarded-allow-ips "*"` so `client_ip` is the caller rather than the Nginx container. Trusting every peer is safe only while port 8000 stays unpublished; publishing it would let any client forge `client_ip`.
+
+**Rate limits.** The budgets are in [API.md](API.md#rate-limits). The counters live in each Nginx process's shared memory, so they hold for one Nginx container; several containers would each count separately. The address is the TCP peer, so a load balancer in front of Nginx would put every caller in one bucket until `real_ip` is configured. A 429 never reaches the backend, so it has no backend log line.
+
+## API keys and users
+
+Keys and roles are managed from a terminal, never over HTTP. A key's secret is printed once at creation and never stored; the database keeps only its SHA-256 (see [schema/AUTH.md](schema/AUTH.md)). Inside Compose:
+
+```bash
+docker compose exec -e PYTHONPATH=src backend python -m auth.cli create agent-upload --role uploader
+docker compose exec -e PYTHONPATH=src backend python -m auth.cli list
+docker compose exec -e PYTHONPATH=src backend python -m auth.cli revoke agent-upload
+```
+
+From the host (Git Bash), against the database in `.env`: `PYTHONPATH=src uv run python -m auth.cli list`.
+
+People sign up through Google as `user`. Raising a role is manual. `role` and `disable` also end every active session of that person at once, because a session carries the role it started with. `add` registers an email with a role before its first login, so that person starts with it:
+
+```bash
+docker compose exec -e PYTHONPATH=src backend python -m auth.cli user list
+docker compose exec -e PYTHONPATH=src backend python -m auth.cli user role analyst@example.com --role uploader
+docker compose exec -e PYTHONPATH=src backend python -m auth.cli user add analyst@example.com --role admin
+docker compose exec -e PYTHONPATH=src backend python -m auth.cli user disable analyst@example.com
+```
+
+## Configuration
+
+Every environment variable the application reads is declared in `src/shared/config/settings.py`, grouped as `AppSettings`, `DatabaseSettings`, `RedisSettings`, `AuthSettings`, `UploadSettings` and `TelemetrySettings`; each field is named after its variable. That module is also the only place `.env` is loaded; the path is the repository root's `.env`, whatever the working directory, and a missing file is ignored. A variable set in the process environment overrides the file. How the settings reach the code is in [ARCHITECTURE.md](ARCHITECTURE.md#settings).
+
+- `DATABASE_URL` and `POSTGRES_PASSWORD` are secrets: their values are masked in `repr`, logs and tracebacks, and only the DSN passed to the database engine contains them. With `APP_ENV=PROD` the application refuses to start while the database password is a well-known default (`clarifin`, the code default, or `postgres`, the Compose fallback).
+- `REDIS_URL` (default `redis://:clarifin@127.0.0.1:6379/0`; Compose points it at the `redis` service) is a secret too, and PROD refuses it while its password is `clarifin` or empty. Redis holds active browser sessions; the client connects on first use, so the API starts without Redis and only cookie requests answer 503.
+- `AuthSettings` holds `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (a secret), `GOOGLE_REDIRECT_URI` (required, no default; locally `http://localhost:8080/api/v1/auth/google/callback`, and it must match the Google console exactly), `OAUTH_STATE_SECRET` (signs the OAuth state cookie; unset means random per process, which suits one worker), `SESSION_TTL_HOURS` (default 168) and `SESSION_COOKIE_SECURE` (set `false` only for plain `http://localhost`).
+- `APP_ENV=DEV` logs at DEBUG, `APP_ENV=PROD` at INFO. Metrics are exported when `OTEL_EXPORTER_OTLP_ENDPOINT` is set; see [OBSERVABILITY.md](OBSERVABILITY.md).
+
+### Upload limits
+
+`UploadSettings` holds these ceilings, all positive integers loaded at startup:
+
+| Environment variable | Default |
+|---|---|
+| `UPLOAD_MAX_BYTES` | 26,214,400 bytes (25 MiB compressed ZIP) |
+| `UPLOAD_MAX_UNCOMPRESSED_BYTES` | 209,715,200 bytes (200 MiB total extracted) |
+| `UPLOAD_MAX_FILE_BYTES` | 26,214,400 bytes (25 MiB per extracted file) |
+| `UPLOAD_MAX_FILES` | 200 archive entries, including directories |
+
+The whole request is capped at `UPLOAD_MAX_BYTES + 65,536` bytes for multipart overhead. This caps storage per request; deployments should independently configure request timeouts and concurrent-request limits.
+
+## Verification
+
+```powershell
+uv run --env-file .env pytest --basetemp=.pytest_cache/filings-tests
+uv run mypy src
+uv run ruff check src tests
+uv run ruff format --check src tests
+```
+
+Integration tests use session-local temporary tables created from `db/schema.sql` in the real PostgreSQL container. Application tables and existing filings remain untouched. Temporary tables disappear when the test connection closes.
