@@ -23,7 +23,7 @@ The backend container applies Alembic migrations (`db/migrations/`) before Uvico
 
 ## Proxy and networks
 
-The Nginx container listens at `http://127.0.0.1:8080` by default; set `NGINX_PORT` to change its local host port. It routes `/api/` to the backend after removing that prefix. The backend uses `/api` as its ASGI root path (`--root-path /api`) so the interactive docs at `/api/docs` load their schema, `/api/openapi.json`, through the proxy. The `/` route expects a future `frontend` service listening on port 80 on the `edge` network; until then it returns 502 without preventing Nginx from starting. The current proxy is local HTTP only.
+The Nginx container listens at `http://127.0.0.1:8080` by default; set `NGINX_PORT` to change its local host port. It routes `/api/` to the backend after removing that prefix. The backend uses `/api` as its ASGI root path (`--root-path /api`) so the interactive docs at `/api/docs` load their schema, `/api/openapi.json`, through the proxy. The `/` route goes to the `frontend` container, a Next.js server on port 80 that the frontend repository's own Compose file starts on the `clarifin-edge` network. That Compose file joins the network by name, so keep the name. While `frontend` is not running, `/` returns 502 without preventing Nginx from starting. The current proxy is local HTTP only.
 
 The proxy accepts bodies up to 26 MiB; increase that ceiling alongside the application upload limits (below) if those limits change. Nginx mounts `nginx/nginx.conf` and `nginx/conf.d/` read-only.
 

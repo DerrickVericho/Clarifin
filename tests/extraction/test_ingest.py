@@ -132,6 +132,7 @@ async def request(
     content_type: str,
     method: str = "POST",
     path: str = "/v1/filings",
+    query: bytes = b"",
     raise_server_exceptions: bool = True,
     headers: Sequence[tuple[bytes, bytes]] = ((b"x-api-key", TEST_API_KEY.encode()),),
 ) -> HTTPResult:
@@ -143,6 +144,7 @@ async def request(
         content_type: HTTP body media type.
         method: HTTP method.
         path: Request path.
+        query: Raw query string, without the leading `?`.
     Returns:
         HTTP response status and body.
     """
@@ -158,7 +160,7 @@ async def request(
         "scheme": "http",
         "path": path,
         "raw_path": path.encode(),
-        "query_string": b"",
+        "query_string": query,
         "root_path": "",
         "headers": [(b"content-type", content_type.encode()), *headers],
         "client": ("127.0.0.1", 1000),
