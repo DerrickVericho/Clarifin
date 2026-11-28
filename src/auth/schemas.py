@@ -10,3 +10,4 @@ class SignedInUser(BaseModel):
 
     email: str
     role: AccessRole
+    picture: str | None

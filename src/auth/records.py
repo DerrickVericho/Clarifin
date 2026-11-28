@@ -20,6 +20,7 @@ class Principal:
 
     name: str
     role: AccessRole
+    picture: str | None = None
 
 
 @dataclass(frozen=True)
@@ -29,6 +30,7 @@ class GoogleIdentity:
     sub: str
     email: str
     email_verified: bool
+    picture: str | None = None
 
 
 class ActiveSession(BaseModel):
@@ -39,3 +41,4 @@ class ActiveSession(BaseModel):
     user_id: int
     email: str
     role: AccessRole
+    picture: str | None = None

@@ -3,7 +3,7 @@
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Request, Response
+from fastapi import APIRouter, Depends, Query, Request, Response
 from fastapi.responses import RedirectResponse
 
 from auth.dependencies import (
@@ -27,8 +27,24 @@ router = APIRouter(prefix="/auth", tags=["auth"])
 # Absolute paths on the shared origin, outside the API's /api prefix.
 HOME_URL = "/"
 LOGIN_FAILED_URL = "/?login=failed"
+# Longer paths would crowd the signed state cookie that carries them.
+MAX_NEXT_LENGTH = 512
 
 Resources = Annotated[AppResources, Depends(require_resources)]
+
+
+def _safe_next(value: str | None) -> str:
+    """Return the path to land on after sign-in, or home when it could leave the site."""
+    if (
+        value is None
+        or len(value) > MAX_NEXT_LENGTH
+        or not value.startswith("/")
+        or value.startswith("//")
+        or "\\" in value
+        or any(ord(char) < 0x20 or ord(char) == 0x7F for char in value)
+    ):
+        return HOME_URL
+    return value
 
 
 def google_verifier(resources: Resources) -> GoogleVerifier:
@@ -42,8 +58,14 @@ def google_verifier(resources: Resources) -> GoogleVerifier:
 
 
 @router.get("/google/login", response_class=RedirectResponse, status_code=302)
-async def google_login(request: Request, resources: Resources) -> Response:
-    """Send the browser to Google to sign in."""
+async def google_login(
+    request: Request,
+    resources: Resources,
+    next_path: Annotated[str | None, Query(alias="next")] = None,
+) -> Response:
+    """Send the browser to Google to sign in, remembering where to return."""
+    # The session is the signed state cookie, so the path cannot be swapped in transit.
+    request.session["next"] = _safe_next(next_path)
     return await login_redirect(request, resources.auth)
 
 
@@ -53,7 +75,8 @@ async def google_callback(
     resources: Resources,
     verify: Annotated[GoogleVerifier, Depends(google_verifier)],
 ) -> Response:
-    """Sign the Google account in (signing it up if new), set the cookie and go home."""
+    """Sign the Google account in (signing it up if new), set the cookie and go back."""
+    next_path = str(request.session.pop("next", HOME_URL))
     try:
         identity = await verify(request)
         user = await UserService(resources.sessions, resources.redis).resolve_identity(
@@ -69,10 +92,11 @@ async def google_callback(
         user,
         request.client.host if request.client else None,
         request.headers.get("user-agent"),
+        identity.picture,
     )
     _logger.info("login_succeeded", extra={"principal": user.email, "role": user.role})
 
-    response = RedirectResponse(HOME_URL, status_code=302)
+    response = RedirectResponse(next_path, status_code=302)
     response.set_cookie(
         SESSION_COOKIE_NAME,
         token,
@@ -109,4 +133,6 @@ async def me(
     principal: Annotated[Principal, Depends(get_session_principal)],
 ) -> SignedInUser:
     """Return who the session cookie belongs to."""
-    return SignedInUser(email=principal.name, role=principal.role)
+    return SignedInUser(
+        email=principal.name, role=principal.role, picture=principal.picture
+    )

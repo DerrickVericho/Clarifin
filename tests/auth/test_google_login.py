@@ -3,7 +3,7 @@
 import asyncio
 import json
 import logging
-from collections.abc import AsyncIterator
+from collections.abc import AsyncIterator, Iterator
 from contextlib import asynccontextmanager
 from datetime import timedelta
 from urllib.parse import parse_qs, urlsplit
@@ -42,6 +42,7 @@ from tests.extraction.test_ingest import (
 EMAIL = "analyst@example.com"
 SUB = "google-sub-1"
 IDENTITY = GoogleIdentity(sub=SUB, email=EMAIL, email_verified=True)
+PICTURE = "https://lh3.googleusercontent.com/a/test-photo"
 LIFETIME = timedelta(hours=1)
 
 CONFIGURED = AuthSettings(
@@ -84,11 +85,20 @@ async def google_app(
 
 
 async def get(
-    app: FastAPI, path: str, headers: tuple[tuple[bytes, bytes], ...] = ()
+    app: FastAPI,
+    path: str,
+    headers: tuple[tuple[bytes, bytes], ...] = (),
+    query: bytes = b"",
 ) -> HTTPResult:
     """Send a GET without the default API key header."""
     return await request(
-        app, b"", content_type="", method="GET", path=path, headers=headers
+        app,
+        b"",
+        content_type="",
+        method="GET",
+        path=path,
+        query=query,
+        headers=headers,
     )
 
 
@@ -113,6 +123,37 @@ def set_cookies(result: HTTPResult) -> dict[str, str]:
 def location(result: HTTPResult) -> str:
     """Return the redirect target of a response."""
     return next(value.decode() for name, value in result.headers if name == b"location")
+
+
+@pytest.fixture
+def google_discovery(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
+    """Serve a stub Google discovery document, then forget the cached client."""
+    google._cached_client.cache_clear()
+    client = google.google_client(CONFIGURED)
+
+    async def metadata() -> dict[str, str]:
+        """Stand in for Google's discovery document."""
+        return {
+            "authorization_endpoint": "https://accounts.google.com/o/oauth2/v2/auth"
+        }
+
+    monkeypatch.setattr(client, "load_server_metadata", metadata)
+    yield
+    google._cached_client.cache_clear()
+
+
+async def login_then_callback(
+    query: bytes, outcome: GoogleIdentity | LoginRejected = IDENTITY
+) -> HTTPResult:
+    """Start sign-in with a query, then answer Google's callback under its state cookie."""
+    async with database() as pool, google_app(pool, outcome) as app:
+        login = await get(app, "/v1/auth/google/login", query=query)
+        assert login.status == 302, login.body
+
+        state = set_cookies(login)["clarifin_oauth_state"].split(";", 1)[0]
+        return await get(
+            app, "/v1/auth/google/callback", ((b"cookie", state.encode()),)
+        )
 
 
 async def sign_in(app: FastAPI) -> tuple[bytes, bytes]:
@@ -294,6 +335,24 @@ def test_disable_ends_every_active_session() -> None:
     asyncio.run(scenario())
 
 
+def test_session_stored_before_pictures_still_authenticates() -> None:
+    async def scenario() -> Principal:
+        async with database() as pool:
+            redis = create_redis_client(RedisSettings())
+            # The value Redis held before sessions carried a picture.
+            older = {"user_id": 1, "email": EMAIL, "role": "user"}
+            await redis.set(
+                session_key(hash_secret("older-token")), json.dumps(older), ex=60
+            )
+
+            service = SessionService(sessions(pool), redis, LIFETIME)
+            principal = await service.check("older-token")
+            await redis.aclose()
+            return principal
+
+    assert asyncio.run(scenario()) == Principal(EMAIL, AccessRole.USER, picture=None)
+
+
 def test_unreachable_redis_makes_sessions_unavailable() -> None:
     async def scenario() -> None:
         async with database() as pool:
@@ -309,8 +368,12 @@ def test_unreachable_redis_makes_sessions_unavailable() -> None:
 def test_callback_sets_session_cookie_that_me_and_upload_accept(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    pictured = GoogleIdentity(
+        sub=SUB, email=EMAIL, email_verified=True, picture=PICTURE
+    )
+
     async def scenario() -> tuple[HTTPResult, HTTPResult, HTTPResult, HTTPResult]:
-        async with database() as pool, google_app(pool) as app:
+        async with database() as pool, google_app(pool, pictured) as app:
             resources = app.state.resources
             assert isinstance(resources, AppResources)
             await UserService(resources.sessions, resources.redis).add_user(
@@ -337,7 +400,11 @@ def test_callback_sets_session_cookie_that_me_and_upload_accept(
         assert flag in cookie
 
     assert me.status == 200
-    assert json.loads(me.body) == {"email": EMAIL, "role": "uploader"}
+    assert json.loads(me.body) == {
+        "email": EMAIL,
+        "role": "uploader",
+        "picture": PICTURE,
+    }
 
     # Past authentication, the cookie and the API key meet the same validation.
     assert by_cookie.status == by_key.status
@@ -473,20 +540,8 @@ def test_session_cookie_rules_on_upload() -> None:
     assert redis_down.status == 503
 
 
-def test_login_redirects_to_google_with_pkce_and_state_cookie(
-    monkeypatch: pytest.MonkeyPatch,
-) -> None:
-    google._cached_client.cache_clear()
-    client = google.google_client(CONFIGURED)
-
-    async def metadata() -> dict[str, str]:
-        """Stand in for Google's discovery document."""
-        return {
-            "authorization_endpoint": "https://accounts.google.com/o/oauth2/v2/auth"
-        }
-
-    monkeypatch.setattr(client, "load_server_metadata", metadata)
-
+@pytest.mark.usefixtures("google_discovery")
+def test_login_redirects_to_google_with_pkce_and_state_cookie() -> None:
     no_redirect_uri = CONFIGURED.model_copy(update={"google_redirect_uri": None})
 
     async def scenario() -> tuple[HTTPResult, list[int]]:
@@ -502,10 +557,7 @@ def test_login_redirects_to_google_with_pkce_and_state_cookie(
                 )
         return configured, missing
 
-    try:
-        configured, missing = asyncio.run(scenario())
-    finally:
-        google._cached_client.cache_clear()
+    configured, missing = asyncio.run(scenario())
 
     assert configured.status == 302
     target = urlsplit(location(configured))
@@ -525,6 +577,68 @@ def test_login_redirects_to_google_with_pkce_and_state_cookie(
 
     # Client ID, secret and redirect URI are all required; missing any one is 503.
     assert missing == [503, 503]
+
+
+@pytest.mark.parametrize(
+    ("query", "expected"),
+    [
+        pytest.param(b"next=%2Fupload", "/upload", id="path"),
+        pytest.param(b"next=%2Fupload%3Ftab%3D1", "/upload?tab=1", id="path-query"),
+        pytest.param(b"", "/", id="missing"),
+        pytest.param(b"next=%2F%2Fevil.example", "/", id="protocol-relative"),
+        pytest.param(b"next=%2F%5Cevil.example", "/", id="backslash"),
+        pytest.param(b"next=%2F%09%2Fevil.example", "/", id="control-character"),
+        pytest.param(b"next=https%3A%2F%2Fevil.example", "/", id="absolute-url"),
+        pytest.param(b"next=%2F" + b"a" * 600, "/", id="too-long"),
+    ],
+)
+@pytest.mark.usefixtures("google_discovery")
+def test_login_returns_to_a_safe_next_path_only(query: bytes, expected: str) -> None:
+    result = asyncio.run(login_then_callback(query))
+
+    assert result.status == 302
+    assert location(result) == expected
+
+
+@pytest.mark.usefixtures("google_discovery")
+def test_refused_login_ignores_next() -> None:
+    result = asyncio.run(
+        login_then_callback(b"next=%2Fupload", LoginRejected("google_error"))
+    )
+
+    assert result.status == 302
+    assert location(result) == "/?login=failed"
+
+
+@pytest.mark.parametrize(
+    ("claims", "expected"),
+    [
+        ({"picture": PICTURE}, PICTURE),
+        ({}, None),
+        ({"picture": "http://example.com/photo.jpg"}, None),
+        ({"picture": "javascript:alert(1)"}, None),
+    ],
+    ids=["https", "missing", "plain-http", "script"],
+)
+def test_callback_keeps_only_an_https_picture(
+    monkeypatch: pytest.MonkeyPatch, claims: dict[str, str], expected: str | None
+) -> None:
+    google._cached_client.cache_clear()
+    client = google.google_client(CONFIGURED)
+
+    async def token(_: Request) -> dict[str, dict[str, object]]:
+        """Stand in for Google's token endpoint and its verified ID token claims."""
+        return {
+            "userinfo": {"sub": SUB, "email": EMAIL, "email_verified": True, **claims}
+        }
+
+    monkeypatch.setattr(client, "authorize_access_token", token)
+    identity = asyncio.run(
+        google.verify_callback(Request({"type": "http"}), CONFIGURED)
+    )
+    google._cached_client.cache_clear()
+
+    assert identity.picture == expected
 
 
 def test_app_origin_comes_from_the_redirect_uri() -> None:

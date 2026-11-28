@@ -81,13 +81,14 @@ Nginx counts per caller address, before the backend. All `/api/` requests share 
 ### GET /v1/auth/google/login
 
 - **Auth:** none. Navigate the browser here; do not call it with `fetch`.
+- **Request:** optional query `next`, the path on this site to return to after sign-in (for example `?next=%2Fupload`). It is kept only when it starts with a single `/`, contains no `\` and no control character, and is at most 512 characters; anything else is replaced by `/` without an error. It travels inside the signed `clarifin_oauth_state` cookie.
 - **Response:** 302 to Google (scope `openid email profile`, PKCE, no offline access). Sets the short-lived `clarifin_oauth_state` cookie (10 minutes).
 - **Errors:** 503 when Google sign-in is not configured on the server.
 
 ### GET /v1/auth/google/callback
 
 - **Auth:** none. Google redirects here; the frontend never calls it.
-- **Response:** on success, sets `clarifin_session` and 302 to `/`. On any refusal (state mismatch, unverified email, disabled account, Google error), 302 to `/?login=failed` with no cookie; the reason is never shown.
+- **Response:** on success, sets `clarifin_session` and 302 to the `next` path saved at login, or to `/`. On any refusal (state mismatch, unverified email, disabled account, Google error), 302 to `/?login=failed` with no cookie; the reason is never shown.
 - Any Google account with a verified email may sign in. Its first login signs it up as `user`, unless an admin registered that email with another role beforehand. Later logins match Google's account ID, so another Google account can never take over an email.
 
 ### POST /v1/auth/logout
@@ -99,7 +100,7 @@ Nginx counts per caller address, before the backend. All `/api/` requests share 
 ### GET /v1/auth/me
 
 - **Auth:** session cookie only; an API key is not accepted.
-- **Response:** 200 `{"email": "...", "role": "user" | "uploader" | "admin"}`.
+- **Response:** 200 `{"email": "...", "role": "user" | "uploader" | "admin", "picture": "https://..." | null}`. `picture` is the Google profile photo URL saved at sign-in. It is `null` when Google sent none or it was not HTTPS, and for sessions started before photos were saved.
 - **Errors:** 401 without a valid session. Use this to decide whether the person is signed in.
 
 ### POST /v1/filings
