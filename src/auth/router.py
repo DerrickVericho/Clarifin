@@ -92,6 +92,7 @@ async def google_callback(
         user,
         request.client.host if request.client else None,
         request.headers.get("user-agent"),
+        identity.picture,
     )
     _logger.info("login_succeeded", extra={"principal": user.email, "role": user.role})
 
@@ -132,4 +133,6 @@ async def me(
     principal: Annotated[Principal, Depends(get_session_principal)],
 ) -> SignedInUser:
     """Return who the session cookie belongs to."""
-    return SignedInUser(email=principal.name, role=principal.role)
+    return SignedInUser(
+        email=principal.name, role=principal.role, picture=principal.picture
+    )

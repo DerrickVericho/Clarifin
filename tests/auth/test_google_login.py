@@ -42,6 +42,7 @@ from tests.extraction.test_ingest import (
 EMAIL = "analyst@example.com"
 SUB = "google-sub-1"
 IDENTITY = GoogleIdentity(sub=SUB, email=EMAIL, email_verified=True)
+PICTURE = "https://lh3.googleusercontent.com/a/test-photo"
 LIFETIME = timedelta(hours=1)
 
 CONFIGURED = AuthSettings(
@@ -334,6 +335,24 @@ def test_disable_ends_every_active_session() -> None:
     asyncio.run(scenario())
 
 
+def test_session_stored_before_pictures_still_authenticates() -> None:
+    async def scenario() -> Principal:
+        async with database() as pool:
+            redis = create_redis_client(RedisSettings())
+            # The value Redis held before sessions carried a picture.
+            older = {"user_id": 1, "email": EMAIL, "role": "user"}
+            await redis.set(
+                session_key(hash_secret("older-token")), json.dumps(older), ex=60
+            )
+
+            service = SessionService(sessions(pool), redis, LIFETIME)
+            principal = await service.check("older-token")
+            await redis.aclose()
+            return principal
+
+    assert asyncio.run(scenario()) == Principal(EMAIL, AccessRole.USER, picture=None)
+
+
 def test_unreachable_redis_makes_sessions_unavailable() -> None:
     async def scenario() -> None:
         async with database() as pool:
@@ -349,8 +368,12 @@ def test_unreachable_redis_makes_sessions_unavailable() -> None:
 def test_callback_sets_session_cookie_that_me_and_upload_accept(
     caplog: pytest.LogCaptureFixture,
 ) -> None:
+    pictured = GoogleIdentity(
+        sub=SUB, email=EMAIL, email_verified=True, picture=PICTURE
+    )
+
     async def scenario() -> tuple[HTTPResult, HTTPResult, HTTPResult, HTTPResult]:
-        async with database() as pool, google_app(pool) as app:
+        async with database() as pool, google_app(pool, pictured) as app:
             resources = app.state.resources
             assert isinstance(resources, AppResources)
             await UserService(resources.sessions, resources.redis).add_user(
@@ -377,7 +400,11 @@ def test_callback_sets_session_cookie_that_me_and_upload_accept(
         assert flag in cookie
 
     assert me.status == 200
-    assert json.loads(me.body) == {"email": EMAIL, "role": "uploader"}
+    assert json.loads(me.body) == {
+        "email": EMAIL,
+        "role": "uploader",
+        "picture": PICTURE,
+    }
 
     # Past authentication, the cookie and the API key meet the same validation.
     assert by_cookie.status == by_key.status
@@ -581,6 +608,37 @@ def test_refused_login_ignores_next() -> None:
 
     assert result.status == 302
     assert location(result) == "/?login=failed"
+
+
+@pytest.mark.parametrize(
+    ("claims", "expected"),
+    [
+        ({"picture": PICTURE}, PICTURE),
+        ({}, None),
+        ({"picture": "http://example.com/photo.jpg"}, None),
+        ({"picture": "javascript:alert(1)"}, None),
+    ],
+    ids=["https", "missing", "plain-http", "script"],
+)
+def test_callback_keeps_only_an_https_picture(
+    monkeypatch: pytest.MonkeyPatch, claims: dict[str, str], expected: str | None
+) -> None:
+    google._cached_client.cache_clear()
+    client = google.google_client(CONFIGURED)
+
+    async def token(_: Request) -> dict[str, dict[str, object]]:
+        """Stand in for Google's token endpoint and its verified ID token claims."""
+        return {
+            "userinfo": {"sub": SUB, "email": EMAIL, "email_verified": True, **claims}
+        }
+
+    monkeypatch.setattr(client, "authorize_access_token", token)
+    identity = asyncio.run(
+        google.verify_callback(Request({"type": "http"}), CONFIGURED)
+    )
+    google._cached_client.cache_clear()
+
+    assert identity.picture == expected
 
 
 def test_app_origin_comes_from_the_redirect_uri() -> None:

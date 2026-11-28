@@ -100,7 +100,7 @@ Nginx counts per caller address, before the backend. All `/api/` requests share 
 ### GET /v1/auth/me
 
 - **Auth:** session cookie only; an API key is not accepted.
-- **Response:** 200 `{"email": "...", "role": "user" | "uploader" | "admin"}`.
+- **Response:** 200 `{"email": "...", "role": "user" | "uploader" | "admin", "picture": "https://..." | null}`. `picture` is the Google profile photo URL saved at sign-in. It is `null` when Google sent none or it was not HTTPS, and for sessions started before photos were saved.
 - **Errors:** 401 without a valid session. Use this to decide whether the person is signed in.
 
 ### POST /v1/filings

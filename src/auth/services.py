@@ -230,13 +230,20 @@ class SessionService:
         self.lifetime = lifetime
 
     async def start(
-        self, user: AppUser, client_ip: str | None, user_agent: str | None
+        self,
+        user: AppUser,
+        client_ip: str | None,
+        user_agent: str | None,
+        picture: str | None = None,
     ) -> str:
         """Record a login, mark it active and return the cookie token, shown only now."""
         token = secrets.token_urlsafe(SECRET_BYTES)
         digest = hash_secret(token)
         active = ActiveSession(
-            user_id=user.id, email=user.email, role=AccessRole(user.role)
+            user_id=user.id,
+            email=user.email,
+            role=AccessRole(user.role),
+            picture=picture,
         )
 
         async with (
@@ -267,7 +274,7 @@ class SessionService:
             raise UnauthenticatedException()
 
         active = ActiveSession.model_validate_json(stored)
-        return Principal(name=active.email, role=active.role)
+        return Principal(name=active.email, role=active.role, picture=active.picture)
 
     async def end(self, token: str) -> None:
         """Deactivate a session and stamp its history row; ending twice is harmless."""

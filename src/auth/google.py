@@ -47,10 +47,16 @@ async def verify_callback(request: Request, settings: AuthSettings) -> GoogleIde
     if not claims or not claims.get("email"):
         raise LoginRejected("google_error")
 
+    # The browser loads this URL as an image, so only an HTTPS one is kept.
+    picture = claims.get("picture")
+    if not (isinstance(picture, str) and picture.startswith("https://")):
+        picture = None
+
     return GoogleIdentity(
         sub=str(claims["sub"]),
         email=str(claims["email"]),
         email_verified=claims.get("email_verified") is True,
+        picture=picture,
     )
 
 
