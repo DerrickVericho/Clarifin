@@ -22,8 +22,10 @@ changing parser behaviour. Section numbers below refer to that document.
 | `schemas.py` | Pydantic models for the filing success response and the watcher's failure note | Logic |
 | `services.py` | Ingest the ZIP stream, translate infrastructure failures, shape child records and commit one transaction | HTTP, raw SQL |
 | `repositories.py` | `FilingRepository` holds the session factory and SQL for the four tables; the service supplies each session. Methods name the fact returned, not a decision | HTTP, business rules, model definitions |
-| `utils.py` | File helpers for the watcher: stamp, list, name and move ZIPs, and log a retry | Database, HTTP |
-| `watcher.py` | `FolderWatcher` polls a folder, calls the upload endpoint with an API key and files each ZIP by the answer; runs as its own process | Database, parser, services, repositories, validation |
+| `watcher/` | Folder watcher, a separate client process that uploads through the HTTP API | Database, parser, services, repositories, validation |
+| `watcher/__main__.py` | Entry point for `python -m extraction.watcher`: settings, HTTP client, exit code | Folder or file logic |
+| `watcher/folder.py` | `FolderWatcher` polls a folder, calls the upload endpoint with an API key and files each ZIP by the answer | Settings, process exit |
+| `watcher/files.py` | File helpers for the watcher: stamp, list, name and move ZIPs, and log a retry | Database, HTTP |
 
 This feature imports from `shared`; nothing in `shared` imports from here.
 `shared.exceptions.errors.AppException` is the base for all Extraction errors. Each class

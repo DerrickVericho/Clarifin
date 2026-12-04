@@ -7,7 +7,7 @@ from pathlib import Path
 from extraction.records import FileStamp
 from extraction.schemas import IngestResult
 
-# Named, not __name__: the watcher runs as __main__, and its events share one logger.
+# Named, not __name__: every watcher module logs its events to one logger.
 _logger = logging.getLogger("clarifin.watcher")
 
 Snapshot = dict[Path, FileStamp]
