@@ -11,7 +11,6 @@ import httpx2
 import pytest
 from fastapi import FastAPI
 
-from extraction import watcher
 from extraction.errors import WatcherStoppedException
 from extraction.records import FileStamp
 from extraction.schemas import (
@@ -20,7 +19,9 @@ from extraction.schemas import (
     IngestResult,
     StoredCounts,
 )
-from extraction.utils import (
+from extraction.watcher import __main__ as entry
+from extraction.watcher.__main__ import create_client, main
+from extraction.watcher.files import (
     Snapshot,
     log_retry,
     move_file,
@@ -29,7 +30,7 @@ from extraction.utils import (
     stored_name,
     take_snapshot,
 )
-from extraction.watcher import FolderWatcher, create_client, main
+from extraction.watcher.folder import FolderWatcher
 from shared.config.settings import IngestSettings
 from tests.extraction.test_ingest import (
     TEST_API_KEY,
@@ -674,7 +675,7 @@ def test_main_returns_one_when_the_key_is_refused(
     monkeypatch.setenv("INGEST_WATCH_DIR", str(tmp_path))
     monkeypatch.setenv("INGEST_POLL_SECONDS", "1")
     monkeypatch.setattr(
-        watcher,
+        entry,
         "create_client",
         lambda settings: client_for(lambda request: httpx2.Response(401)),
     )
