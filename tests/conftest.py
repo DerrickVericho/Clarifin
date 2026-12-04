@@ -9,6 +9,7 @@ import pytest
 from shared.config.settings import (
     AppSettings,
     AuthSettings,
+    IngestSettings,
     TelemetrySettings,
     UploadSettings,
 )
@@ -19,12 +20,18 @@ def hermetic_settings(monkeypatch: pytest.MonkeyPatch) -> None:
     """Keep app, upload and telemetry settings at their defaults whatever the shell says."""
     for name in list(os.environ):
         if name in ("APP_ENV", "APP_VERSION") or name.startswith(
-            ("UPLOAD_MAX_", "OTEL_", "GOOGLE_", "OAUTH_", "SESSION_")
+            ("UPLOAD_MAX_", "OTEL_", "GOOGLE_", "OAUTH_", "SESSION_", "INGEST_")
         ):
             monkeypatch.delenv(name)
 
     # Database and Redis settings keep reading `.env`: integration tests need their URLs.
-    for group in (AppSettings, AuthSettings, UploadSettings, TelemetrySettings):
+    for group in (
+        AppSettings,
+        AuthSettings,
+        IngestSettings,
+        UploadSettings,
+        TelemetrySettings,
+    ):
         monkeypatch.setitem(group.model_config, "env_file", None)
 
 

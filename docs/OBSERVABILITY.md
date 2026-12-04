@@ -81,6 +81,15 @@ Application logs are newline-delimited JSON on stdout. Set `APP_ENV=DEV` for DEB
 
 The response includes `X-Request-ID`; a client-supplied value is accepted only when it contains 1–64 ASCII letters, digits, dots, underscores or hyphens, otherwise the server generates one. `client_ip` comes from the ASGI connection address; deployments must explicitly configure trusted proxies before relying on forwarded addresses (see [OPERATIONS.md](OPERATIONS.md#proxy-and-networks)).
 
+### Folder watcher log events
+
+The watcher runs on the host, outside Compose, so its lines go to its own terminal rather than the collected container logs. It uses the same JSON format and `APP_ENV` levels as the backend, records no metrics, and never logs the API key. Every event below has `logger` set to `clarifin.watcher`, whichever module emits it.
+
+- INFO `watcher_uploaded` per stored or duplicate file: `file`, `status_code`, `ticker`, `fiscal_year`, `quarter`, `filing_id`.
+- WARNING `watcher_rejected` per file moved to `failed/`: `file`, `status_code`, `error_code`, `error_message`.
+- WARNING `watcher_retry` per file left for the next poll: `file` and `reason` (`rate_limited`, `unavailable`, `connection`, `file_locked` or `changed`). `changed` means the file changed since it was listed, so it stays for the next poll.
+- ERROR `watcher_stopped` before a non-zero exit: `status_code`.
+
 ## Database statistics
 
 The observability stack reads PostgreSQL statistics through its own role, `postgres_exporter`, with `pg_monitor`: no access to table data, at most 3 connections. The role is created by that repo, not by a migration, and disappears when the database volume is recreated.

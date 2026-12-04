@@ -1,4 +1,4 @@
-"""Extraction failures, ordered by the ingest stage that raises them."""
+"""Extraction failures in ingest-stage order, then the watcher's stop signal."""
 
 from shared.exceptions.errors import AppException
 
@@ -65,3 +65,15 @@ class IngestFailedException(AppException):
     code = "INGEST_FAILED"
     status_code = 500
     default_message = "Filing ingestion failed; no partial filing was committed"
+
+
+class WatcherStoppedException(AppException):
+    """The API refused the watcher itself, so no file can be judged."""
+
+    code = "WATCHER_STOPPED"
+    default_message = "The API refused the watcher; check the URL and key"
+
+    def __init__(self, answered_status: int) -> None:
+        """Keep the status the API answered with, apart from the class's own."""
+        super().__init__()
+        self.answered_status = answered_status

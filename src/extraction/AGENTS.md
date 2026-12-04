@@ -15,13 +15,15 @@ changing parser behaviour. Section numbers below refer to that document.
 | `parser/extract.py` | Read DEI metadata, extract role facts and assemble a package | Database, HTTP |
 | `parser/models.py` | Typed records for parser output and diagnostics | Database, HTTP |
 | `parser/hashing.py` | Compute content identity and regression digest | XML parsing, HTTP |
-| `errors.py` | Extraction-specific `AppException` classes with stable codes, HTTP statuses and safe messages | Database, FastAPI imports, response serialization |
+| `errors.py` | Extraction-specific `AppException` classes with stable codes, HTTP statuses and safe messages; also the watcher's stop signal, which keeps the API's answer in `answered_status` | Database, FastAPI imports, response serialization |
 | `validation.py` | Validate ZIP safety, enforce limits and extract a flat package | Filing parsing, database, HTTP |
-| `records.py` | Typed persistence inputs and stored result | HTTP serialization |
+| `records.py` | Typed persistence inputs, stored result and watched-file stamps | HTTP serialization |
 | `router.py` | Inject the application resources, build `ExtractionService`, check the multipart request carries one `file` field, close the upload and serialize the result | ZIP and filing rules, SQL |
-| `schemas.py` | Pydantic models for the filing success response | Logic |
+| `schemas.py` | Pydantic models for the filing success response and the watcher's failure note | Logic |
 | `services.py` | Ingest the ZIP stream, translate infrastructure failures, shape child records and commit one transaction | HTTP, raw SQL |
 | `repositories.py` | `FilingRepository` holds the session factory and SQL for the four tables; the service supplies each session. Methods name the fact returned, not a decision | HTTP, business rules, model definitions |
+| `utils.py` | File helpers for the watcher: stamp, list, name and move ZIPs, and log a retry | Database, HTTP |
+| `watcher.py` | `FolderWatcher` polls a folder, calls the upload endpoint with an API key and files each ZIP by the answer; runs as its own process | Database, parser, services, repositories, validation |
 
 This feature imports from `shared`; nothing in `shared` imports from here.
 `shared.exceptions.errors.AppException` is the base for all Extraction errors. Each class
@@ -33,7 +35,7 @@ The shared middleware owns the raw request-body limit; this feature still enforc
 limits after the upload is accepted. Both raise the one shared `UploadLimitException`.
 The limit values come from `shared.config.settings.UploadSettings`, the one place
 configuration is read.
-Multipart form validation belongs to `router.py`, the only module here that touches HTTP;
+Multipart form validation belongs to `router.py`, the only module here that serves HTTP;
 `validation.py` checks the ZIP's content, paths and resource limits after the upload is
 accepted. The router also rejects the upload with `IngestUnavailableException` when the
 application has no resources (`shared.resources.get_resources` returns nothing). Authentication

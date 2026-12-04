@@ -54,14 +54,30 @@ docker compose exec -e PYTHONPATH=src backend python -m auth.cli user add analys
 docker compose exec -e PYTHONPATH=src backend python -m auth.cli user disable analyst@example.com
 ```
 
+## Folder watcher
+
+The watcher uploads every finished `inlineXBRL.zip` that lands in one folder; its behaviour is in [ARCHITECTURE.md](ARCHITECTURE.md#folder-watcher). It runs on the host, next to the browser, while the Compose stack is up. Once:
+
+1. Issue it its own key: `docker compose exec -e PYTHONPATH=src backend python -m auth.cli create folder-watcher --role uploader`.
+2. Put the printed secret in `.env` as `INGEST_API_KEY`, and the folder to watch as `INGEST_WATCH_DIR`. Use a dedicated folder, not the general Downloads folder: every ZIP in it is uploaded and moved, so an unrelated archive would end up in `failed/`. Point the browser's download location (or its "ask where to save" prompt) at it.
+
+Then start it (Git Bash) and leave it running while you download:
+
+```bash
+PYTHONPATH=src uv run python -m extraction.watcher
+```
+
+Stop it with Ctrl+C. Uploaded files collect in `done/` inside the watched folder, rejected ones in `failed/` beside a `.json` note with the reason. A file left in the watched folder is retried on the next poll. If the watcher exits on 401 or 403, its key is missing, revoked or lacks the `uploader` role; issue a new one. An exit on any other status usually means `INGEST_API_URL` does not point at the API. A missing or invalid setting also stops it, at startup.
+
 ## Configuration
 
-Every environment variable the application reads is declared in `src/shared/config/settings.py`, grouped as `AppSettings`, `DatabaseSettings`, `RedisSettings`, `AuthSettings`, `UploadSettings` and `TelemetrySettings`; each field is named after its variable. That module is also the only place `.env` is loaded; the path is the repository root's `.env`, whatever the working directory, and a missing file is ignored. A variable set in the process environment overrides the file. How the settings reach the code is in [ARCHITECTURE.md](ARCHITECTURE.md#settings).
+Every environment variable the application reads is declared in `src/shared/config/settings.py`, grouped as `AppSettings`, `DatabaseSettings`, `RedisSettings`, `AuthSettings`, `UploadSettings`, `IngestSettings` and `TelemetrySettings`; each field is named after its variable. That module is also the only place `.env` is loaded; the path is the repository root's `.env`, whatever the working directory, and a missing file is ignored. A variable set in the process environment overrides the file. How the settings reach the code is in [ARCHITECTURE.md](ARCHITECTURE.md#settings).
 
 - `DATABASE_URL` and `POSTGRES_PASSWORD` are secrets: their values are masked in `repr`, logs and tracebacks, and only the DSN passed to the database engine contains them. With `APP_ENV=PROD` the application refuses to start while the database password is a well-known default (`clarifin`, the code default, or `postgres`, the Compose fallback).
 - `REDIS_URL` (default `redis://:clarifin@127.0.0.1:6379/0`; Compose points it at the `redis` service) is a secret too, and PROD refuses it while its password is `clarifin` or empty. Redis holds active browser sessions; the client connects on first use, so the API starts without Redis and only cookie requests answer 503.
 - `AuthSettings` holds `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (a secret), `GOOGLE_REDIRECT_URI` (required, no default; locally `http://localhost:8080/api/v1/auth/google/callback`, and it must match the Google console exactly), `OAUTH_STATE_SECRET` (signs the OAuth state cookie; unset means random per process, which suits one worker), `SESSION_TTL_HOURS` (default 168) and `SESSION_COOKIE_SECURE` (set `false` only for plain `http://localhost`).
 - `APP_ENV=DEV` logs at DEBUG, `APP_ENV=PROD` at INFO. Metrics are exported when `OTEL_EXPORTER_OTLP_ENDPOINT` is set; see [OBSERVABILITY.md](OBSERVABILITY.md).
+- `IngestSettings` holds the folder watcher's variables and sits outside the root `Settings`, so the server never needs them. The watcher also reads the server's `APP_ENV` and `UPLOAD_MAX_BYTES`, which have defaults. Its own are `INGEST_API_URL` (default `http://127.0.0.1:8080/api`, the proxy), `INGEST_API_KEY` (required, a secret: masked like the database password and never logged), `INGEST_WATCH_DIR` (required, an existing folder) and `INGEST_POLL_SECONDS` (default 5, positive).
 
 ### Upload limits
 

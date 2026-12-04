@@ -16,7 +16,7 @@ The MVP is two independent services. Each is useful without the other, which is 
 
 ### Service 1 — Ingest a filing
 
-**What the user does.** Downloads an issuer's `inlineXBRL.zip` from IDX's [Financial and Annual Reports page](https://www.idx.co.id/id/perusahaan-tercatat/laporan-keuangan-dan-tahunan/) and uploads it.
+**What the user does.** Downloads an issuer's `inlineXBRL.zip` from IDX's [Financial and Annual Reports page](https://www.idx.co.id/id/perusahaan-tercatat/laporan-keuangan-dan-tahunan/). The folder watcher uploads it as soon as the download finishes; uploading it by hand in the browser also works.
 
 **What the system does.** Parses it, normalises every reported figure, and stores it with full provenance. Governed end to end by [EXTRACTION_METHODOLOGY.md](EXTRACTION_METHODOLOGY.md).
 
@@ -30,7 +30,10 @@ The implemented interface is synchronous `POST /v1/filings`, accepting one ZIP v
 - An issuer that *revises* a filing for a period it already reported is accepted as a separate record, not rejected as a duplicate. Restatements are the thing being tracked, not an error.
 - A filing the system cannot interpret with confidence is rejected with a clear reason. It is never partially imported and reported as successful.
 
-Manual upload is a deliberate choice, not a temporary gap: `idx.co.id` refuses automated requests, and a pipeline that depends on scraping it would break whenever the site changes.
+**Upload is the foundation; the download stays manual.** `POST /v1/filings` is the one way a filing enters the store. Uploading by hand in the browser is optional, and automation is built as callers of that endpoint, never as a second ingest path. The download itself stays manual because `idx.co.id` refuses automated requests. The steps around it are automated:
+
+- **Folder watcher.** A small client process watches one dedicated folder the browser downloads into, and uploads each finished `.zip` through the same endpoint with an `uploader` API key. Uploaded files move to `done/`, and rejected files move to `failed/` beside a note giving the reason, so nothing is lost silently. Because identity is the file's hash, dropping the same file twice is harmless. How to run it is in [OPERATIONS.md](OPERATIONS.md#folder-watcher).
+- **Worklist** (planned next). A list of the issuer and period pairs not yet in the store, so the person downloading knows exactly what to fetch. It can be driven by the periods Service 2 reports as missing, so a backfill grows with demand rather than starting with every issuer at once.
 
 ### Service 2 — Generate an equity research report
 
@@ -58,6 +61,10 @@ Manual upload is a deliberate choice, not a temporary gap: `idx.co.id` refuses a
    ┌────────────┐
    │ FE Client  │  upload filing  ──────────────► Service 1
    │            │  ask for report ──────────────► Service 2
+   └────────────┘
+   ┌────────────┐
+   │ Folder     │  upload each finished ZIP ────► Service 1
+   │ watcher    │
    └────────────┘
 
 Service 1  ─────────────────────────────────────────────────────────
@@ -130,7 +137,7 @@ Recommendation: ship two frameworks in v1 — banking, and a general non-financi
 | In | Out, for now |
 |---|---|
 | XBRL financial filings | Public expose decks, earnings calls, news |
-| Manual upload | Automated download from IDX |
+| Upload through the API, by hand or by the folder watcher | Automated download from IDX |
 | Historical analysis | Forecasts, target prices, ratings |
 | Figures from filings | Market prices, valuation multiples, peer tables |
 | Primary-statement facts | Dimensional breakdowns — stored as skipped, not lost |

@@ -1,4 +1,4 @@
-"""Typed persistence inputs and ingestion results."""
+"""Typed persistence inputs, ingestion results and watched-file stamps."""
 
 from dataclasses import dataclass
 from datetime import datetime
@@ -52,3 +52,11 @@ class StoredFiling:
     def warnings(self) -> tuple[str, ...]:
         """Expose parsed filing warnings to the endpoint."""
         return tuple(self.filing.warnings)
+
+
+@dataclass(frozen=True, slots=True)
+class FileStamp:
+    """Size and modification time of one file at one moment."""
+
+    size: int
+    modified_ns: int
