@@ -143,6 +143,39 @@ services:
       timeout: 3s
       retries: 10
 
+  # Optional: starts only with `--profile watcher` or COMPOSE_PROFILES=watcher.
+  watcher:
+    image: clarifin-backend:local
+    container_name: clarifin-watcher
+    profiles: ["watcher"]
+    init: true
+    logging: *logging
+
+    # A transient failure never exits the process (it retries in place); an exit means
+    # a missing setting or a refused key, so three restarts are enough and then it stays down.
+    restart: on-failure:3
+    command: ["python", "-m", "extraction.watcher"]
+
+    environment:
+      PYTHONPATH: /app/src
+      APP_ENV: ${APP_ENV:-PROD}
+      UPLOAD_MAX_BYTES: ${UPLOAD_MAX_BYTES:-26214400}
+      INGEST_API_URL: http://nginx/api
+      INGEST_API_KEY: ${INGEST_API_KEY:-}
+      INGEST_WATCH_DIR: /watch
+      INGEST_POLL_SECONDS: ${INGEST_POLL_SECONDS:-5}
+
+    # The default keeps `docker compose up` working while INGEST_HOST_DIR is unset.
+    volumes:
+      - ${INGEST_WATCH_DIR:-./data/watch}:/watch
+
+    networks:
+      - edge
+
+    depends_on:
+      nginx:
+        condition: service_started
+
 volumes:
   clarifin-pgdata:
     name: clarifin-pgdata
