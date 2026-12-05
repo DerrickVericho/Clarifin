@@ -6,9 +6,9 @@ import sys
 
 import httpx2
 
-from extraction.errors import WatcherStoppedException
 from extraction.watcher.folder import FolderWatcher
 from shared.config.settings import AppSettings, IngestSettings, UploadSettings
+from shared.exceptions.errors import AppException
 from shared.telemetry.logging import configure_logging
 
 # Named, not __name__: this module runs as __main__, and its events share one logger.
@@ -47,8 +47,16 @@ def main() -> int:
 
     try:
         asyncio.run(_serve(settings, UploadSettings().upload_max_bytes))
-    except WatcherStoppedException as stopped:
-        _logger.error("watcher_stopped", extra={"status_code": stopped.answered_status})
+    except AppException as stopped:
+        # Only the Watcher*Exception classes escape the loop; each names one status.
+        _logger.error(
+            "watcher_stopped",
+            extra={
+                "status_code": stopped.status_code,
+                "error_code": stopped.code,
+                "error_message": str(stopped),
+            },
+        )
         return 1
     except KeyboardInterrupt:
         return 0

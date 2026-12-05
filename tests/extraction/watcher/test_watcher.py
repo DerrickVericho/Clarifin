@@ -11,7 +11,12 @@ import httpx2
 import pytest
 from fastapi import FastAPI
 
-from extraction.errors import WatcherStoppedException
+from extraction.errors import (
+    WatcherForbiddenException,
+    WatcherNotFoundException,
+    WatcherUnauthenticatedException,
+    WatcherUnexpectedAnswerException,
+)
 from extraction.records import FileStamp
 from extraction.schemas import (
     FailureNote,
@@ -32,6 +37,7 @@ from extraction.watcher.files import (
 )
 from extraction.watcher.folder import FolderWatcher
 from shared.config.settings import IngestSettings
+from shared.exceptions.errors import AppException
 from tests.extraction.test_ingest import (
     TEST_API_KEY,
     application,
@@ -278,11 +284,11 @@ def test_a_wrong_key_stops_and_leaves_the_file(tmp_path: Path) -> None:
         ):
             await watching(client, tmp_path, 10**9).process_file(file, stamp_of(file))
 
-    with pytest.raises(WatcherStoppedException) as stopped:
+    with pytest.raises(WatcherUnauthenticatedException) as stopped:
         asyncio.run(scenario())
 
-    assert stopped.value.answered_status == 401
-    assert stopped.value.code == "WATCHER_STOPPED"
+    assert stopped.value.status_code == 401
+    assert stopped.value.code == "WATCHER_UNAUTHENTICATED"
     assert file.exists()
 
 
@@ -290,9 +296,9 @@ def test_a_wrong_key_stops_and_leaves_the_file(tmp_path: Path) -> None:
     ("status", "reason"),
     [
         (429, "rate_limited"),
-        (502, "unavailable"),
+        (502, "bad_gateway"),
         (503, "unavailable"),
-        (504, "unavailable"),
+        (504, "gateway_timeout"),
     ],
 )
 def test_unavailable_answers_leave_the_file(
@@ -351,15 +357,24 @@ def test_a_connection_error_leaves_the_file_and_tries_the_next(
 
 
 @pytest.mark.parametrize(
-    "answer",
+    ("answer", "exception", "status_code"),
     [
-        httpx2.Response(302),
-        httpx2.Response(403),
-        httpx2.Response(404),
-        httpx2.Response(200, html="<html></html>"),
+        (httpx2.Response(302), WatcherUnexpectedAnswerException, 502),
+        (httpx2.Response(403), WatcherForbiddenException, 403),
+        (httpx2.Response(404), WatcherNotFoundException, 404),
+        (
+            httpx2.Response(200, html="<html></html>"),
+            WatcherUnexpectedAnswerException,
+            502,
+        ),
     ],
 )
-def test_an_unexpected_answer_stops(tmp_path: Path, answer: httpx2.Response) -> None:
+def test_an_answer_that_judges_no_file_stops(
+    tmp_path: Path,
+    answer: httpx2.Response,
+    exception: type[AppException],
+    status_code: int,
+) -> None:
     file = tmp_path / "a.zip"
     file.write_bytes(b"x")
 
@@ -367,14 +382,48 @@ def test_an_unexpected_answer_stops(tmp_path: Path, answer: httpx2.Response) -> 
         async with client_for(lambda request: answer) as client:
             await watching(client, tmp_path, 10**9).process_file(file, stamp_of(file))
 
-    with pytest.raises(WatcherStoppedException) as stopped:
+    with pytest.raises(exception) as stopped:
         asyncio.run(scenario())
 
-    assert stopped.value.answered_status == answer.status_code
+    assert type(stopped.value) is exception
+    assert stopped.value.status_code == status_code
     assert file.exists()
 
 
-def test_an_oversized_file_is_rejected_without_a_request(tmp_path: Path) -> None:
+@pytest.mark.parametrize(
+    ("answer", "event", "reason"),
+    [
+        (httpx2.Response(200, content=result_json()), "watcher_uploaded", "duplicate"),
+        (httpx2.Response(201, content=result_json()), "watcher_uploaded", "ingested"),
+        (error_answer(400, "INVALID_ARCHIVE"), "watcher_rejected", "invalid_upload"),
+        (error_answer(413, "UPLOAD_LIMIT_EXCEEDED"), "watcher_rejected", "too_large"),
+        (error_answer(422, "INVALID_FILING"), "watcher_rejected", "invalid_filing"),
+        (error_answer(500, "INGEST_FAILED"), "watcher_rejected", "ingest_failed"),
+    ],
+)
+def test_each_filed_answer_logs_its_own_reason(
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+    answer: httpx2.Response,
+    event: str,
+    reason: str,
+) -> None:
+    file = tmp_path / "a.zip"
+    file.write_bytes(b"x")
+
+    async def scenario() -> None:
+        async with client_for(lambda request: answer) as client:
+            await watching(client, tmp_path, 10**9).process_file(file, stamp_of(file))
+
+    with caplog.at_level(logging.INFO):
+        asyncio.run(scenario())
+
+    assert [fields["reason"] for fields in event_fields(caplog, event)] == [reason]
+
+
+def test_an_oversized_file_is_rejected_without_a_request(
+    tmp_path: Path, caplog: pytest.LogCaptureFixture
+) -> None:
     file = tmp_path / "a.zip"
     file.write_bytes(b"12345")
     calls: list[int] = []
@@ -387,9 +436,13 @@ def test_an_oversized_file_is_rejected_without_a_request(tmp_path: Path) -> None
         async with client_for(handler) as client:
             await watching(client, tmp_path, 4).process_file(file, stamp_of(file))
 
-    asyncio.run(scenario())
+    with caplog.at_level(logging.WARNING):
+        asyncio.run(scenario())
 
     assert calls == []
+    assert [f["reason"] for f in event_fields(caplog, "watcher_rejected")] == [
+        "too_large"
+    ]
     moved = next((tmp_path / "failed").glob("*_a.zip"))
     note = json.loads(moved.with_name(moved.name + ".json").read_text(encoding="utf-8"))
     assert note["code"] == "UPLOAD_LIMIT_EXCEEDED"
@@ -443,6 +496,7 @@ def test_a_ticker_cannot_escape_done(
     assert event_fields(caplog, "watcher_uploaded") == [
         {
             "file": "a.zip",
+            "reason": "ingested",
             "status_code": 201,
             "ticker": "../x",
             "fiscal_year": 2024,
@@ -497,6 +551,7 @@ def test_a_note_that_cannot_be_written_does_not_undo_the_move(
     assert event_fields(caplog, "watcher_rejected") == [
         {
             "file": "a.zip",
+            "reason": "invalid_upload",
             "status_code": 400,
             "error_code": "BAD",
             "error_message": "m",
@@ -686,6 +741,7 @@ def test_main_returns_one_when_the_key_is_refused(
     events = [json.loads(line) for line in output.splitlines()]
     stopped = [e for e in events if e["event"] == "watcher_stopped"]
     assert [e["status_code"] for e in stopped] == [401]
+    assert [e["error_code"] for e in stopped] == ["WATCHER_UNAUTHENTICATED"]
     assert [e["logger"] for e in stopped] == ["clarifin.watcher"]
     assert "secret-key" not in output
     for name in ("httpx2", "httpcore2.http11"):

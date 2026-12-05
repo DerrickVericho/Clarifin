@@ -8,7 +8,12 @@ from pathlib import Path
 import httpx2
 from pydantic import ValidationError
 
-from extraction.errors import WatcherStoppedException
+from extraction.errors import (
+    WatcherForbiddenException,
+    WatcherNotFoundException,
+    WatcherUnauthenticatedException,
+    WatcherUnexpectedAnswerException,
+)
 from extraction.records import FileStamp
 from extraction.schemas import FailureNote, IngestResult
 from extraction.watcher.files import (
@@ -20,19 +25,40 @@ from extraction.watcher.files import (
     stored_name,
     take_snapshot,
 )
-from shared.exceptions.errors import UploadLimitException
+from shared.exceptions.errors import AppException, UploadLimitException
 from shared.exceptions.exception_handlers import ExceptionResponse
 
 # Named, not __name__: every watcher module logs its events to one logger.
 _logger = logging.getLogger("clarifin.watcher")
 
-STORED_STATUSES = (200, 201)
-REJECTED_STATUSES = (400, 413, 422, 500)
+# Every status POST /v1/filings answers, by what the watcher does with the file.
+# Stored: moved to done/.
+STORED_REASONS = {
+    200: "duplicate",  # the same contents were already stored
+    201: "ingested",  # a new filing was stored
+}
+
+# Rejected: moved to failed/ with a note; sending it again cannot help.
+REJECTED_REASONS = {
+    400: "invalid_upload",  # INVALID_REQUEST, INVALID_ARCHIVE or MISSING_DEI
+    413: "too_large",  # UPLOAD_LIMIT_EXCEEDED
+    422: "invalid_filing",  # INVALID_FILING or REQUEST_VALIDATION_ERROR
+    500: "ingest_failed",  # INGEST_FAILED or INTERNAL_ERROR
+}
+
+# Retried: left in place for the next poll; the cause is passing.
 RETRY_REASONS = {
-    429: "rate_limited",
-    502: "unavailable",
-    503: "unavailable",
-    504: "unavailable",
+    429: "rate_limited",  # over the proxy's rate limit
+    502: "bad_gateway",  # the proxy reached no backend
+    503: "unavailable",  # the database or temporary storage is unavailable
+    504: "gateway_timeout",  # the backend outlasted the proxy's timeout
+}
+
+# Stopped: the watcher itself is refused, so no file can be judged.
+STOP_EXCEPTIONS: dict[int, type[AppException]] = {
+    401: WatcherUnauthenticatedException,
+    403: WatcherForbiddenException,
+    404: WatcherNotFoundException,
 }
 
 
@@ -82,7 +108,9 @@ class FolderWatcher:
                 code=UploadLimitException.code,
                 message=UploadLimitException.default_message,
             )
-            self._reject(path, stamp, note)
+            self._reject(
+                path, stamp, note, REJECTED_REASONS[UploadLimitException.status_code]
+            )
             return
 
         try:
@@ -112,14 +140,16 @@ class FolderWatcher:
         """File the ZIP by the API's answer, or stop when no file can be judged."""
         status = response.status_code
 
-        if status in STORED_STATUSES:
+        if status in STORED_REASONS:
             try:
                 result = IngestResult.model_validate_json(response.content)
             except ValidationError:
-                raise WatcherStoppedException(status) from None
+                raise WatcherUnexpectedAnswerException(
+                    f"The API answered {status} without a filing result"
+                ) from None
 
             self._store(path, stamp, status, result)
-        elif status in REJECTED_STATUSES:
+        elif status in REJECTED_REASONS:
             try:
                 error = ExceptionResponse.model_validate_json(response.content).error
                 code: str | None = error.code
@@ -128,13 +158,17 @@ class FolderWatcher:
                 code = message = None
 
             note = FailureNote(status_code=status, code=code, message=message)
-            self._reject(path, stamp, note)
+            self._reject(path, stamp, note, REJECTED_REASONS[status])
         elif status in RETRY_REASONS:
             log_retry(path, RETRY_REASONS[status])
+        elif status in STOP_EXCEPTIONS:
+            raise STOP_EXCEPTIONS[status]()
         else:
-            raise WatcherStoppedException(status)
+            raise WatcherUnexpectedAnswerException(f"The API answered {status}")
 
-    def _reject(self, path: Path, stamp: FileStamp, note: FailureNote) -> None:
+    def _reject(
+        self, path: Path, stamp: FileStamp, note: FailureNote, reason: str
+    ) -> None:
         """Move the file to the failed folder and write its note."""
         moved_at = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
         target = path.parent / "failed" / f"{moved_at}_{path.name}"
@@ -153,6 +187,7 @@ class FolderWatcher:
             "watcher_rejected",
             extra={
                 "file": path.name,
+                "reason": reason,
                 "status_code": note.status_code,
                 "error_code": note.code,
                 "error_message": note.message,
@@ -170,6 +205,7 @@ class FolderWatcher:
             "watcher_uploaded",
             extra={
                 "file": path.name,
+                "reason": STORED_REASONS[status_code],
                 "status_code": status_code,
                 "ticker": result.filing.ticker,
                 "fiscal_year": result.filing.fiscal_year,

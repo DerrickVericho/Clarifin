@@ -15,7 +15,7 @@ changing parser behaviour. Section numbers below refer to that document.
 | `parser/extract.py` | Read DEI metadata, extract role facts and assemble a package | Database, HTTP |
 | `parser/models.py` | Typed records for parser output and diagnostics | Database, HTTP |
 | `parser/hashing.py` | Compute content identity and regression digest | XML parsing, HTTP |
-| `errors.py` | Extraction-specific `AppException` classes with stable codes, HTTP statuses and safe messages; also the watcher's stop signal, which keeps the API's answer in `answered_status` | Database, FastAPI imports, response serialization |
+| `errors.py` | Extraction-specific `AppException` classes with stable codes, HTTP statuses and safe messages; also one stop exception per API answer that halts the watcher (401, 403, 404, 502 for anything else) | Database, FastAPI imports, response serialization |
 | `validation.py` | Validate ZIP safety, enforce limits and extract a flat package | Filing parsing, database, HTTP |
 | `records.py` | Typed persistence inputs, stored result and watched-file stamps | HTTP serialization |
 | `router.py` | Inject the application resources, build `ExtractionService`, check the multipart request carries one `file` field, close the upload and serialize the result | ZIP and filing rules, SQL |
@@ -24,7 +24,7 @@ changing parser behaviour. Section numbers below refer to that document.
 | `repositories.py` | `FilingRepository` holds the session factory and SQL for the four tables; the service supplies each session. Methods name the fact returned, not a decision | HTTP, business rules, model definitions |
 | `watcher/` | Folder watcher, a separate client process that uploads through the HTTP API | Database, parser, services, repositories, validation |
 | `watcher/__main__.py` | Entry point for `python -m extraction.watcher`: settings, HTTP client, exit code | Folder or file logic |
-| `watcher/folder.py` | `FolderWatcher` polls a folder, calls the upload endpoint with an API key and files each ZIP by the answer | Settings, process exit |
+| `watcher/folder.py` | `FolderWatcher` polls a folder, calls the upload endpoint with an API key and files each ZIP by the answer; its tables name every status the endpoint answers | Settings, process exit |
 | `watcher/files.py` | File helpers for the watcher: stamp, list, name and move ZIPs, and log a retry | Database, HTTP |
 
 This feature imports from `shared`; nothing in `shared` imports from here.
