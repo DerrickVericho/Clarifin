@@ -165,7 +165,8 @@ services:
       INGEST_WATCH_DIR: /watch
       INGEST_POLL_SECONDS: ${INGEST_POLL_SECONDS:-5}
 
-    # The default keeps `docker compose up` working while INGEST_HOST_DIR is unset.
+    # INGEST_WATCH_DIR from .env is the host side; inside, the process watches /watch.
+    # The default keeps `docker compose up` working while it is unset.
     volumes:
       - ${INGEST_WATCH_DIR:-./data/watch}:/watch
 
