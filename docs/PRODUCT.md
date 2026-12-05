@@ -18,7 +18,7 @@ The MVP is two independent services. Each is useful without the other, which is 
 
 **What the user does.** Downloads an issuer's `inlineXBRL.zip` from IDX's [Financial and Annual Reports page](https://www.idx.co.id/id/perusahaan-tercatat/laporan-keuangan-dan-tahunan/). The folder watcher uploads it as soon as the download finishes; uploading it by hand in the browser also works.
 
-**What the system does.** Parses it, normalises every reported figure, and stores it with full provenance. Governed end to end by [EXTRACTION_METHODOLOGY.md](EXTRACTION_METHODOLOGY.md).
+**What the system does.** Parses it, normalises every reported figure, and stores it with full provenance. Governed end to end by [EXTRACTION_METHODOLOGY.md](extraction/EXTRACTION_METHODOLOGY.md).
 
 **What the user gets back.** A confirmation naming the issuer, the period, and how many facts were stored — plus any warnings raised during the run.
 
@@ -124,7 +124,7 @@ Stated as decisions, so the boundary is deliberate and visible to the user.
 
 Two different things are meant by "sector", and they are covered to different depths.
 
-**Parsing is sector-complete.** Seven of the eight IDX taxonomy entry points have been verified against live filings — General, Property, Infrastructure, Financial and Sharia, Securities, Insurance, Financing. Only Collective Investment Contract is unsampled. One parser handles all of them; see [TAXONOMY.md](TAXONOMY.md) §2.
+**Parsing is sector-complete.** Seven of the eight IDX taxonomy entry points have been verified against live filings — General, Property, Infrastructure, Financial and Sharia, Securities, Insurance, Financing. Only Collective Investment Contract is unsampled. One parser handles all of them; see [TAXONOMY.md](extraction/TAXONOMY.md) §2.
 
 **Analysis is not, and this is the main sizing decision left.** A bank's report is built from net interest margin, CASA and loan quality; a property developer's from marketing sales and inventory turnover. Each framework is separate work, and the taxonomy will not tell you which one to apply — property developers exist that file under the General entry point, so the entry point is no guide to the business. The analysis stage has to judge that, weighing the IDX-IC sector against the accounts the issuer actually reports.
 
@@ -164,14 +164,3 @@ The MVP is done when all of these hold:
 - **What counts as "having" a year.** Only an audited annual filing, or does TW4 suffice? This determines what the coverage check reports and what it asks the user to do.
 - **Whether a price source enters the MVP.** It would unlock relative valuation. It also adds a dependency and a class of data the governing principle has to be extended to cover.
 - **Report language.** Indonesian, English, or both.
-
----
-
-## Related documents
-
-| Document | Covers |
-|---|---|
-| [TAXONOMY.md](TAXONOMY.md) | How IDX XBRL filings are structured |
-| [EXTRACTION_METHODOLOGY.md](EXTRACTION_METHODOLOGY.md) | How a filing becomes stored facts |
-| [ARCHITECTURE.md](ARCHITECTURE.md) | Services, agents, orchestration, schema |
-| [EVAL.md](EVAL.md) | How report quality is measured |

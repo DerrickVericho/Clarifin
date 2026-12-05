@@ -1,6 +1,6 @@
 # Operations
 
-How to run, configure and administer the backend. The HTTP contract is in [API.md](API.md); the code structure is in [ARCHITECTURE.md](ARCHITECTURE.md); logs and metrics are in [OBSERVABILITY.md](OBSERVABILITY.md).
+How to run, configure and administer the backend.
 
 ## Run with Docker Compose
 

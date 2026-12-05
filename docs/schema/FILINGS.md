@@ -1,6 +1,6 @@
 # Filings
 
-Column-level detail for the filings scope (`filing`, `role`, `fact`, `disclosure`): type, nullability, meaning, a real row, and the traps. Relations to other scopes are in [SCHEMA.md](SCHEMA.md). The extraction contract that produces these rows is in [EXTRACTION_METHODOLOGY.md](../EXTRACTION_METHODOLOGY.md).
+Column-level detail for the filings scope (`filing`, `role`, `fact`, `disclosure`): type, nullability, meaning, a real row, and the traps.
 
 Types follow `src/shared/models/financial_report.py`. If this file and the migrations disagree, the migrations win. Every example is a real row from a parsed filing.
 
@@ -55,7 +55,7 @@ warnings                    []
 - **No `period_start` / `period_end`.** Only the current period is kept, so `(fiscal_year, quarter)` names it and `fact.is_instant` picks instant vs duration. Duration facts are year-to-date: a Q2 filing reports six months.
 - **`level_of_rounding` is never used for arithmetic.** Scale comes from each fact's `raw_scale`; one file can mix scales.
 - **`ticker` is not unique.** A revised filing is accepted as a second row on purpose. Re-uploading the same bytes is a no-op (`ON CONFLICT DO NOTHING`), even from a renamed folder. The upload filename is not stored; the run report keeps it.
-- **`warnings` is the only run counter stored.** Why the others are not: [EXTRACTION_METHODOLOGY.md](../EXTRACTION_METHODOLOGY.md), the paragraph after "nothing else does".
+- **`warnings` is the only run counter stored.** Why the others are not: [EXTRACTION_METHODOLOGY.md](../extraction/EXTRACTION_METHODOLOGY.md), the paragraph after "nothing else does".
 - **All four IDX-IC levels are stored** because they disagree, and the deepest one decides the analysis framework:
 
 | Ticker | subsector | subindustry |

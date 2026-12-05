@@ -1,6 +1,6 @@
 # HTTP API
 
-The contract for callers of the backend: the frontend, agents and scripts. How to run the service is in [OPERATIONS.md](OPERATIONS.md); how it is built is in [ARCHITECTURE.md](ARCHITECTURE.md).
+The contract for callers of the backend: the frontend, agents and scripts.
 
 Field names and types come from the OpenAPI schema, which FastAPI generates at runtime: `/api/openapi.json`, browsable at `/api/docs`. This document covers what that schema cannot say: credentials, CSRF, error codes, redirects and limits. Each endpoint below has the same parts (Auth, Request, Response, Errors), so one endpoint can be read on its own.
 

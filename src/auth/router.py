@@ -13,7 +13,7 @@ from auth.dependencies import (
     require_session_token,
     session_service,
 )
-from auth.errors import LoginRejected
+from auth.errors import LoginRejectedException
 from auth.google import GoogleVerifier, login_redirect, verify_callback
 from auth.records import GoogleIdentity, Principal
 from auth.schemas import SignedInUser
@@ -82,7 +82,7 @@ async def google_callback(
         user = await UserService(resources.sessions, resources.redis).resolve_identity(
             identity
         )
-    except LoginRejected as rejection:
+    except LoginRejectedException as rejection:
         # The browser never learns which check failed.
         _logger.warning("login_rejected", extra={"reason": rejection.reason})
         return RedirectResponse(LOGIN_FAILED_URL, status_code=302)

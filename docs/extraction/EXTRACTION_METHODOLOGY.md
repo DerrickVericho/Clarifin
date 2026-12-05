@@ -2,11 +2,11 @@
 
 The contract between an IDX filing package and Clarifin's fact store.
 
-This document is written to be executed. Every step is mandatory unless marked optional, and every rule is stated as MUST / MUST NOT. Facts about the taxonomy itself live in [TAXONOMY.md](TAXONOMY.md); the tables the output lands in live in [schema/SCHEMA.md](schema/SCHEMA.md), [schema/FILINGS.md](schema/FILINGS.md) and [`db/schema.sql`](../db/schema.sql). Neither is repeated here.
+This document is written to be executed. Every step is mandatory unless marked optional, and every rule is stated as MUST / MUST NOT. Facts about the taxonomy itself live in [TAXONOMY.md](TAXONOMY.md); the tables the output lands in live in [schema/SCHEMA.md](../schema/SCHEMA.md), [schema/FILINGS.md](../schema/FILINGS.md) and [`db/schema.sql`](../../db/schema.sql). Neither is repeated here.
 
-The reference implementation is [`notebook/extract_bbca.ipynb`](../notebook/extract_bbca.ipynb). Every count in this document was measured by running that notebook's functions over all seven sampled packages, not estimated.
+The reference implementation is [`notebook/extract_bbca.ipynb`](../../notebook/extract_bbca.ipynb). Every count in this document was measured by running that notebook's functions over all seven sampled packages, not estimated.
 
-The seven-filing measurements below came from specific IDX filing versions. The repository includes one BBCA filing in `data-test/BBCAXBRL.zip` for automated regression tests; the other six are historical measurements, not test inputs. Filing data can be obtained from IDX's [Financial and Annual Reports page](https://www.idx.co.id/id/perusahaan-tercatat/laporan-keuangan-dan-tahunan/), but another revision may produce different counts and digests. See the [test fixture description](../README.md#filing-data-for-tests).
+The seven-filing measurements below came from specific IDX filing versions. The repository includes one BBCA filing in `data-test/BBCAXBRL.zip` for automated regression tests; the other six are historical measurements, not test inputs. Filing data can be obtained from IDX's [Financial and Annual Reports page](https://www.idx.co.id/id/perusahaan-tercatat/laporan-keuangan-dan-tahunan/), but another revision may produce different counts and digests. See the [test fixture description](../../README.md#filing-data-for-tests).
 
 ---
 
@@ -401,7 +401,7 @@ The **columns** of the grid are concepts; the **rows** are member combinations. 
 | `facts` | `fact` | numeric parsed facts |
 | `disclosures` | `disclosure` | prose parsed facts |
 
-`shared/models/financial_report.py` maps the four tables with SQLAlchemy. `ParsedFiling` supplies the parent values; `shape_children` builds `Role`, `Fact`, and `Disclosure` instances. Tests compare mapped columns with the parsed filing contract and run inserts against temporary copies of the tables in `db/schema.sql`, which is generated from the Alembic migrations. Alembic, not the mappings, creates the production schema; see [schema/SCHEMA.md](schema/SCHEMA.md) section 3.
+`shared/models/financial_report.py` maps the four tables with SQLAlchemy. `ParsedFiling` supplies the parent values; `shape_children` builds `Role`, `Fact`, and `Disclosure` instances. Tests compare mapped columns with the parsed filing contract and run inserts against temporary copies of the tables in `db/schema.sql`, which is generated from the Alembic migrations. Alembic, not the mappings, creates the production schema; see [schema/SCHEMA.md](../schema/SCHEMA.md) section 3.
 
 **`role` has to be collapsed.** `role_title` runs ~120 characters and rides on every fact — 1,517 copies for BBCA alone. The `role` table exists precisely so it is stored 5–35 times per filing instead. Verified across the seven packages: `role_code` determines both `role_title` and `statement`, so the collapse cannot lose anything; production raises `RoleIdentityException` on disagreement.
 
@@ -461,9 +461,9 @@ Fail loudly. A silent partial extraction is worse than a stopped one, because th
 | A surviving role has no title | **Abort** before persistence; the authoritative role column is NOT NULL |
 | DEI XML empty, unrecoverable or contains a DTD | **Abort**; external entities are never resolved |
 | Other role XML empty, unrecoverable or contains a DTD | Warn and skip that role, following per-role isolation |
-| Invalid or unsafe ZIP, missing DEI, ambiguous layout | **Reject** before XML parsing; see [API.md](API.md) |
-| Upload or extracted-resource limit exceeded | **Reject** with HTTP 413; see [API.md](API.md) |
-| Database or row-insert failure | Roll back the entire package and return no success: 503 when the database is unavailable, 500 otherwise; see [API.md](API.md) |
+| Invalid or unsafe ZIP, missing DEI, ambiguous layout | **Reject** before XML parsing; see [API.md](../API.md) |
+| Upload or extracted-resource limit exceeded | **Reject** with HTTP 413; see [API.md](../API.md) |
+| Database or row-insert failure | Roll back the entire package and return no success: 503 when the database is unavailable, 500 otherwise; see [API.md](../API.md) |
 
 Warnings are the only counter that reaches the database: `filing.warnings jsonb`, empty in all seven sampled packages.
 

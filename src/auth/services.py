@@ -21,7 +21,7 @@ from auth.errors import (
     AuthUnavailableException,
     InvalidApiKeyNameException,
     InvalidEmailException,
-    LoginRejected,
+    LoginRejectedException,
     UnauthenticatedException,
     UserEmailTakenException,
     UserNotFoundException,
@@ -154,7 +154,7 @@ class UserService:
     async def resolve_identity(self, identity: GoogleIdentity) -> AppUser:
         """Return the user for a Google account, signing it up as `user` on first login."""
         if not identity.email_verified:
-            raise LoginRejected("email_unverified")
+            raise LoginRejectedException("email_unverified")
 
         try:
             async with (
@@ -168,11 +168,11 @@ class UserService:
                     user = await self._link_or_sign_up(session, identity)
 
                 if user.disabled_at is not None:
-                    raise LoginRejected("disabled")
+                    raise LoginRejectedException("disabled")
         except IntegrityError as exc:
             # Two first logins of one new account raced; the other one won.
             if getattr(exc.orig, "sqlstate", None) == UNIQUE_VIOLATION:
-                raise LoginRejected("signup_conflict") from exc
+                raise LoginRejectedException("signup_conflict") from exc
             raise
 
         return user
@@ -189,7 +189,7 @@ class UserService:
                 session, email, AccessRole.USER, identity.sub
             )
         if user.google_sub is not None:
-            raise LoginRejected("sub_mismatch")
+            raise LoginRejectedException("sub_mismatch")
 
         user.google_sub = identity.sub
         return user

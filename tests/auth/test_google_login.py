@@ -17,7 +17,7 @@ from auth import cli, google
 from auth.errors import (
     AuthUnavailableException,
     InvalidEmailException,
-    LoginRejected,
+    LoginRejectedException,
     UnauthenticatedException,
     UserEmailTakenException,
     UserNotFoundException,
@@ -58,7 +58,7 @@ UNREACHABLE_REDIS = RedisSettings(redis_url=SecretStr("redis://127.0.0.1:1/0"))
 @asynccontextmanager
 async def google_app(
     engine: AsyncEngine,
-    outcome: GoogleIdentity | LoginRejected = IDENTITY,
+    outcome: GoogleIdentity | LoginRejectedException = IDENTITY,
     redis: RedisSettings | None = None,
     auth: AuthSettings = CONFIGURED,
 ) -> AsyncIterator[FastAPI]:
@@ -67,7 +67,7 @@ async def google_app(
 
     async def verify(_: Request) -> GoogleIdentity:
         """Answer the callback the way Google would for this test."""
-        if isinstance(outcome, LoginRejected):
+        if isinstance(outcome, LoginRejectedException):
             raise outcome
         return outcome
 
@@ -143,7 +143,7 @@ def google_discovery(monkeypatch: pytest.MonkeyPatch) -> Iterator[None]:
 
 
 async def login_then_callback(
-    query: bytes, outcome: GoogleIdentity | LoginRejected = IDENTITY
+    query: bytes, outcome: GoogleIdentity | LoginRejectedException = IDENTITY
 ) -> HTTPResult:
     """Start sign-in with a query, then answer Google's callback under its state cookie."""
     async with database() as pool, google_app(pool, outcome) as app:
@@ -193,7 +193,7 @@ def test_identity_links_on_first_login_then_matches_on_sub() -> None:
 
             async def refusal(identity: GoogleIdentity) -> str:
                 """Return why sign-in refused this identity."""
-                with pytest.raises(LoginRejected) as rejected:
+                with pytest.raises(LoginRejectedException) as rejected:
                     await service.resolve_identity(identity)
                 return rejected.value.reason
 
@@ -235,8 +235,10 @@ def test_first_login_of_a_new_account_signs_it_up_as_user() -> None:
             assert len(await service.list_users()) == 1
 
             unverified = GoogleIdentity("other-sub", "other@example.com", False)
-            with pytest.raises(LoginRejected, match="email_unverified"):
+            with pytest.raises(LoginRejectedException) as rejected:
                 await service.resolve_identity(unverified)
+            assert rejected.value.reason == "email_unverified"
+            assert str(rejected.value) == "Sign-in was refused"
             assert len(await service.list_users()) == 1
 
     asyncio.run(scenario())
@@ -416,11 +418,11 @@ def test_callback_sets_session_cookie_that_me_and_upload_accept(
     ("outcome", "reason"),
     [
         (GoogleIdentity(SUB, EMAIL, email_verified=False), "email_unverified"),
-        (LoginRejected("google_error"), "google_error"),
+        (LoginRejectedException("google_error"), "google_error"),
     ],
 )
 def test_refused_callback_redirects_without_cookie_and_logs_reason(
-    outcome: GoogleIdentity | LoginRejected,
+    outcome: GoogleIdentity | LoginRejectedException,
     reason: str,
     caplog: pytest.LogCaptureFixture,
 ) -> None:
@@ -603,7 +605,7 @@ def test_login_returns_to_a_safe_next_path_only(query: bytes, expected: str) -> 
 @pytest.mark.usefixtures("google_discovery")
 def test_refused_login_ignores_next() -> None:
     result = asyncio.run(
-        login_then_callback(b"next=%2Fupload", LoginRejected("google_error"))
+        login_then_callback(b"next=%2Fupload", LoginRejectedException("google_error"))
     )
 
     assert result.status == 302

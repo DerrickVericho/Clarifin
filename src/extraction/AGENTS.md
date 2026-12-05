@@ -3,7 +3,7 @@
 Service 1: turns one IDX `inlineXBRL.zip` into rows in `filing`, `role`, `fact` and
 `disclosure`. The root `AGENTS.md` still applies; this file adds what is specific here.
 
-**Specification:** `docs/EXTRACTION_METHODOLOGY.md`. Read the section you are touching before
+**Specification:** `docs/extraction/EXTRACTION_METHODOLOGY.md`. Read the section you are touching before
 changing parser behaviour. Section numbers below refer to that document.
 **Reference implementation:** `notebook/extract_bbca.ipynb`, which the code here is ported from.
 

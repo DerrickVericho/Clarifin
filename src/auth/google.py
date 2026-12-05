@@ -13,7 +13,7 @@ from joserfc.errors import JoseError
 from starlette.requests import Request
 from starlette.responses import Response
 
-from auth.errors import AuthUnavailableException, LoginRejected
+from auth.errors import AuthUnavailableException, LoginRejectedException
 from auth.records import GoogleIdentity
 from shared.config.settings import AuthSettings
 
@@ -40,12 +40,12 @@ async def verify_callback(request: Request, settings: AuthSettings) -> GoogleIde
         token = await google_client(settings).authorize_access_token(request)
     except (OAuthError, JoseError, httpx2.HTTPError) as exc:
         # A denied consent, a stale state cookie or a bad token all end the same way.
-        raise LoginRejected("google_error") from exc
+        raise LoginRejectedException("google_error") from exc
 
     claims = token.get("userinfo")
     # The email names the account that sign-up creates, so it must be there.
     if not claims or not claims.get("email"):
-        raise LoginRejected("google_error")
+        raise LoginRejectedException("google_error")
 
     # The browser loads this URL as an image, so only an HTTPS one is kept.
     picture = claims.get("picture")

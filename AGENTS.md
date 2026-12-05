@@ -13,19 +13,7 @@ may change as the project evolves when context and needs justify it. Update the 
 documents and rules alongside the code; do not treat an outdated rule as permanent or
 silently let code and documentation diverge.
 
-| Document | Governs |
-|---|---|
-| `docs/PRODUCT.md` | Scope, services, user-facing behaviour |
-| `docs/TAXONOMY.md` | How IDX XBRL packages are structured |
-| `docs/EXTRACTION_METHODOLOGY.md` | Extraction rules, failure behaviour, regression digests |
-| `docs/schema/SCHEMA.md` | Tables by scope, their relations, and how the schema changes |
-| `docs/schema/<SCOPE>.md` | Columns of one scope (e.g. `FILINGS.md`): type, meaning, real rows, traps |
-| `docs/API.md` | HTTP contract for callers: auth, CSRF, error codes, one section per endpoint. Field shapes live in the generated OpenAPI schema (`/api/openapi.json`) |
-| `docs/OPERATIONS.md` | Running, proxy and networks, key and user administration, configuration, verification |
-| `docs/ARCHITECTURE.md` | Backend composition, request flow, exception design, file responsibilities |
-| `docs/OBSERVABILITY.md` | Logs and metrics the backend emits, and the rules for new metrics |
-| `db/migrations/` | Schema changes, applied by Alembic. Wins over any column detail in `docs/schema/` |
-| `db/schema.sql` | Generated from the migrations; never edited by hand |
+Start with [`docs/README.md`](docs/README.md): it lists every document and what it governs. Read the ones your task touches; [`docs/app/`](docs/app/) holds the rules every service follows, such as how errors are defined and raised.
 
 ## Commands
 

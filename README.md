@@ -22,7 +22,7 @@ tests. Its ZIP SHA-256 is
 `9fddc5d63d094945b97b91cd8fb257a60956aa122216afdc15b18cce72eab8b6`.
 The tests extract it into a temporary directory, so CI needs no filing download.
 
-The seven-filing measurements in `docs/EXTRACTION_METHODOLOGY.md` are historical
+The seven-filing measurements in `docs/extraction/EXTRACTION_METHODOLOGY.md` are historical
 research results; only BBCA is an automated regression fixture. `data-sample/`
 remains ignored by Git and is not required to run the test suite.
 

@@ -86,10 +86,14 @@ class UserNotFoundException(AppException):
     default_message = "No user has this email"
 
 
-class LoginRejected(Exception):
+class LoginRejectedException(AppException):
     """Google sign-in was refused; the reason is logged, never shown to the browser."""
 
+    code = "LOGIN_REJECTED"
+    status_code = 401
+    default_message = "Sign-in was refused"
+
     def __init__(self, reason: str) -> None:
-        """Keep the machine-readable reason for the `login_rejected` log event."""
-        super().__init__(reason)
+        """Keep the machine-readable reason for the log, apart from the public message."""
+        super().__init__()
         self.reason = reason

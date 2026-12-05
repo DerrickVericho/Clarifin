@@ -9,6 +9,7 @@ from fastapi import FastAPI, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from starlette.exceptions import HTTPException as StarletteHTTPException
 
+from auth.errors import LoginRejectedException
 from extraction.errors import (
     ArchiveException,
     ConflictingFactException,
@@ -19,6 +20,7 @@ from extraction.errors import (
     InvalidUploadRequestException,
     MissingDEIException,
     PackageException,
+    WatcherUnexpectedAnswerException,
 )
 from main import create_app
 from shared.exceptions.errors import AppException, UploadLimitException
@@ -341,15 +343,17 @@ def test_every_application_error_code_has_one_http_status() -> None:
         children = base.__subclasses__()
         return children + [grand for child in children for grand in descendants(child)]
 
-    # Error classes defined inside other tests are not part of the application.
+    # Error classes defined inside tests are not part of the application.
     application_errors = [
         error
         for error in [AppException, *descendants(AppException)]
-        if error.__module__.startswith(("extraction.", "shared."))
+        if not error.__module__.rsplit(".", 1)[-1].startswith("test_")
     ]
 
     assert ConflictingFactException in application_errors
     assert UploadLimitException in application_errors
+    assert LoginRejectedException in application_errors
+    assert WatcherUnexpectedAnswerException in application_errors
     statuses: dict[str, set[int]] = {}
     for error in application_errors:
         statuses.setdefault(error.code, set()).add(error.status_code)

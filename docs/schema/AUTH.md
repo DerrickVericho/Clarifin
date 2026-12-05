@@ -1,6 +1,6 @@
 # Auth
 
-Column-level detail for the auth scope (`api_key`, `app_user`, `user_session`): type, nullability, meaning, an example row, and the traps. Relations to other scopes are in [SCHEMA.md](SCHEMA.md). How a key is sent and checked is in [API.md](../API.md#authentication).
+Column-level detail for the auth scope (`api_key`, `app_user`, `user_session`): type, nullability, meaning, an example row, and the traps.
 
 Types follow `src/shared/models/api_key.py` and `src/shared/models/user.py`. If this file and the migrations disagree, the migrations win.
 
