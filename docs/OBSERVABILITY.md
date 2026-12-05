@@ -83,12 +83,14 @@ The response includes `X-Request-ID`; a client-supplied value is accepted only w
 
 ### Folder watcher log events
 
-The watcher runs on the host, outside Compose, so its lines go to its own terminal rather than the collected container logs. It uses the same JSON format and `APP_ENV` levels as the backend, records no metrics, and never logs the API key. Every event below has `logger` set to `clarifin.watcher`, whichever module emits it.
+On the host its lines go to its own terminal; as the Compose service `watcher` they go to the container logs like the backend's. It uses the same JSON format and `APP_ENV` levels as the backend, records no metrics, and never logs the API key. Every event below has `logger` set to `clarifin.watcher`, whichever module emits it.
 
-- INFO `watcher_uploaded` per stored or duplicate file: `file`, `status_code`, `ticker`, `fiscal_year`, `quarter`, `filing_id`.
-- WARNING `watcher_rejected` per file moved to `failed/`: `file`, `status_code`, `error_code`, `error_message`.
-- WARNING `watcher_retry` per file left for the next poll: `file` and `reason` (`rate_limited`, `unavailable`, `connection`, `file_locked` or `changed`). `changed` means the file changed since it was listed, so it stays for the next poll.
-- ERROR `watcher_stopped` before a non-zero exit: `status_code`.
+Each `reason` stands for one status; the full table is in [ARCHITECTURE.md](ARCHITECTURE.md#folder-watcher).
+
+- INFO `watcher_uploaded` per file moved to `done/`: `file`, `reason` (`ingested` for 201, `duplicate` for 200), `status_code`, `ticker`, `fiscal_year`, `quarter`, `filing_id`.
+- WARNING `watcher_rejected` per file moved to `failed/`: `file`, `reason` (`invalid_upload` 400, `too_large` 413, `invalid_filing` 422, `ingest_failed` 500), `status_code`, `error_code`, `error_message`.
+- WARNING `watcher_retry` per file left for the next poll: `file` and `reason` (`rate_limited` 429, `bad_gateway` 502, `unavailable` 503, `gateway_timeout` 504, or without an answer `connection`, `file_locked` or `changed`). `changed` means the file changed since it was listed, so it stays for the next poll.
+- ERROR `watcher_stopped` before a non-zero exit: `status_code`, `error_code` and `error_message` of the stop exception (`WATCHER_UNAUTHENTICATED` 401, `WATCHER_FORBIDDEN` 403, `WATCHER_API_NOT_FOUND` 404, `WATCHER_UNEXPECTED_ANSWER` 502, whose message names the status the API answered).
 
 ## Database statistics
 

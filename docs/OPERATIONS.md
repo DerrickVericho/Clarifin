@@ -56,18 +56,29 @@ docker compose exec -e PYTHONPATH=src backend python -m auth.cli user disable an
 
 ## Folder watcher
 
-The watcher uploads every finished `inlineXBRL.zip` that lands in one folder; its behaviour is in [ARCHITECTURE.md](ARCHITECTURE.md#folder-watcher). It runs on the host, next to the browser, while the Compose stack is up. Once:
+The watcher uploads every finished `inlineXBRL.zip` that lands in one folder; its behaviour is in [ARCHITECTURE.md](ARCHITECTURE.md#folder-watcher). It runs either as the optional Compose service `watcher` or on the host. Once:
 
 1. Issue it its own key: `docker compose exec -e PYTHONPATH=src backend python -m auth.cli create folder-watcher --role uploader`.
-2. Put the printed secret in `.env` as `INGEST_API_KEY`, and the folder to watch as `INGEST_WATCH_DIR`. Use a dedicated folder, not the general Downloads folder: every ZIP in it is uploaded and moved, so an unrelated archive would end up in `failed/`. Point the browser's download location (or its "ask where to save" prompt) at it.
+2. Put the printed secret in `.env` as `INGEST_API_KEY`. Pick a dedicated folder, not the general Downloads folder: every ZIP in it is uploaded and moved, so an unrelated archive would end up in `failed/`. Point the browser's download location (or its "ask where to save" prompt) at it.
 
-Then start it (Git Bash) and leave it running while you download:
+Set the folder as `INGEST_WATCH_DIR` in `.env` (for example `C:/Users/<you>/Downloads/filings`); both ways below use it.
+
+**Under Compose.** The folder is mounted at `/watch`, which the container sees as its `INGEST_WATCH_DIR`, and the service reaches the API at `http://nginx/api`, so `INGEST_API_URL` is not used there. The service has the profile `watcher`, so a plain `docker compose up` leaves it out. Start it, together with what it needs, with:
+
+```powershell
+docker compose --profile watcher up -d --build watcher
+docker compose logs -f watcher
+```
+
+Set `COMPOSE_PROFILES=watcher` in `.env` to include it in every `docker compose up`. `docker compose stop watcher` stops it. It restarts at most three times after a non-zero exit (`restart: on-failure:3`) and then stays down: the process never exits on a passing failure, which it retries in place, so an exit means a missing setting or a refused key that a restart cannot fix. After fixing `.env`, run `docker compose up -d watcher`; `docker compose restart` keeps the old environment. Left unset, `INGEST_WATCH_DIR` falls back to `data/watch` in the repository, which git ignores.
+
+**On the host.** Start it (Git Bash) and leave it running while you download:
 
 ```bash
 PYTHONPATH=src uv run python -m extraction.watcher
 ```
 
-Stop it with Ctrl+C. Uploaded files collect in `done/` inside the watched folder, rejected ones in `failed/` beside a `.json` note with the reason. A file left in the watched folder is retried on the next poll. If the watcher exits on 401 or 403, its key is missing, revoked or lacks the `uploader` role; issue a new one. An exit on any other status usually means `INGEST_API_URL` does not point at the API. A missing or invalid setting also stops it, at startup.
+Stop it with Ctrl+C. Uploaded files collect in `done/` inside the watched folder, rejected ones in `failed/` beside a `.json` note with the reason. A file left in the watched folder is retried on the next poll. The `watcher_stopped` log names why it exited: `WATCHER_UNAUTHENTICATED` (401) means the key is missing or revoked and `WATCHER_FORBIDDEN` (403) that it lacks the `uploader` role, so issue a new one; `WATCHER_API_NOT_FOUND` (404) or `WATCHER_UNEXPECTED_ANSWER` usually means `INGEST_API_URL` does not point at the API. A missing or invalid setting also stops it, at startup.
 
 ## Configuration
 
@@ -77,7 +88,7 @@ Every environment variable the application reads is declared in `src/shared/conf
 - `REDIS_URL` (default `redis://:clarifin@127.0.0.1:6379/0`; Compose points it at the `redis` service) is a secret too, and PROD refuses it while its password is `clarifin` or empty. Redis holds active browser sessions; the client connects on first use, so the API starts without Redis and only cookie requests answer 503.
 - `AuthSettings` holds `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (a secret), `GOOGLE_REDIRECT_URI` (required, no default; locally `http://localhost:8080/api/v1/auth/google/callback`, and it must match the Google console exactly), `OAUTH_STATE_SECRET` (signs the OAuth state cookie; unset means random per process, which suits one worker), `SESSION_TTL_HOURS` (default 168) and `SESSION_COOKIE_SECURE` (set `false` only for plain `http://localhost`).
 - `APP_ENV=DEV` logs at DEBUG, `APP_ENV=PROD` at INFO. Metrics are exported when `OTEL_EXPORTER_OTLP_ENDPOINT` is set; see [OBSERVABILITY.md](OBSERVABILITY.md).
-- `IngestSettings` holds the folder watcher's variables and sits outside the root `Settings`, so the server never needs them. The watcher also reads the server's `APP_ENV` and `UPLOAD_MAX_BYTES`, which have defaults. Its own are `INGEST_API_URL` (default `http://127.0.0.1:8080/api`, the proxy), `INGEST_API_KEY` (required, a secret: masked like the database password and never logged), `INGEST_WATCH_DIR` (required, an existing folder) and `INGEST_POLL_SECONDS` (default 5, positive).
+- `IngestSettings` holds the folder watcher's variables and sits outside the root `Settings`, so the server never needs them. The watcher also reads the server's `APP_ENV` and `UPLOAD_MAX_BYTES`, which have defaults. Its own are `INGEST_API_URL` (default `http://127.0.0.1:8080/api`, the proxy), `INGEST_API_KEY` (required, a secret: masked like the database password and never logged), `INGEST_WATCH_DIR` (required, an existing folder) and `INGEST_POLL_SECONDS` (default 5, positive). Compose also reads `INGEST_WATCH_DIR` as the host folder it mounts at `/watch` for the `watcher` service.
 
 ### Upload limits
 
