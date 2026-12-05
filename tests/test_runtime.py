@@ -6,7 +6,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 import pytest
-from pydantic import SecretStr
+from pydantic import SecretStr, ValidationError
 
 from main import create_app
 from shared.config.db import create_database_engine
@@ -15,6 +15,7 @@ from shared.config.settings import (
     PYPROJECT,
     AppSettings,
     DatabaseSettings,
+    IngestSettings,
     RedisSettings,
     Settings,
     TelemetrySettings,
@@ -192,3 +193,44 @@ def test_database_engine_uses_asyncpg_without_connecting() -> None:
             await engine.dispose()
 
     asyncio.run(scenario())
+
+
+def test_ingest_settings_refuse_an_empty_folder_without_leaking_the_key(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    """Refuse an empty INGEST_WATCH_DIR and keep the key out of the error."""
+    monkeypatch.setenv("INGEST_API_KEY", "s3cret-key")
+    monkeypatch.setenv("INGEST_WATCH_DIR", "")
+
+    with pytest.raises(ValidationError) as failure:
+        IngestSettings()
+
+    assert "ingest_watch_dir" in str(failure.value)
+    assert "s3cret-key" not in str(failure.value)
+
+
+def test_ingest_settings_refuse_an_empty_key(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Refuse an empty INGEST_API_KEY."""
+    monkeypatch.setenv("INGEST_API_KEY", "")
+    monkeypatch.setenv("INGEST_WATCH_DIR", str(tmp_path))
+
+    with pytest.raises(ValidationError) as failure:
+        IngestSettings()
+
+    assert "ingest_api_key" in str(failure.value)
+
+
+def test_ingest_settings_defaults_and_secret(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    """Default the URL and poll interval, and hide the key from repr."""
+    monkeypatch.setenv("INGEST_API_KEY", "s3cret-key")
+    monkeypatch.setenv("INGEST_WATCH_DIR", str(tmp_path))
+
+    settings = IngestSettings()
+
+    assert str(settings.ingest_api_url) == "http://127.0.0.1:8080/api"
+    assert settings.ingest_poll_seconds == 5
+    assert "s3cret-key" not in repr(settings)

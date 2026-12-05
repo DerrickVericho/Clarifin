@@ -1,8 +1,9 @@
-"""Extraction failures, ordered by the ingest stage that raises them."""
+"""Extraction failures in ingest-stage order, then the answers that stop the watcher."""
 
 from shared.exceptions.errors import AppException
 
 
+## Extraction Exceptions
 class InvalidUploadRequestException(AppException):
     """The multipart request contains something other than one file field."""
 
@@ -65,3 +66,36 @@ class IngestFailedException(AppException):
     code = "INGEST_FAILED"
     status_code = 500
     default_message = "Filing ingestion failed; no partial filing was committed"
+
+
+## Watcher Exceptions
+class WatcherUnauthenticatedException(AppException):
+    """The API answered 401: the watcher's key is missing or revoked."""
+
+    code = "WATCHER_UNAUTHENTICATED"
+    status_code = 401
+    default_message = "The API refused the watcher's key; issue a new one"
+
+
+class WatcherForbiddenException(AppException):
+    """The API answered 403: the watcher's key lacks the uploader role."""
+
+    code = "WATCHER_FORBIDDEN"
+    status_code = 403
+    default_message = "The watcher's key lacks the uploader role"
+
+
+class WatcherNotFoundException(AppException):
+    """The API answered 404: the configured URL does not lead to the upload endpoint."""
+
+    code = "WATCHER_API_NOT_FOUND"
+    status_code = 404
+    default_message = "The upload endpoint was not found; check INGEST_API_URL"
+
+
+class WatcherUnexpectedAnswerException(AppException):
+    """The API answered a status or body the watcher cannot judge a file by."""
+
+    code = "WATCHER_UNEXPECTED_ANSWER"
+    status_code = 502
+    default_message = "The API answered in a way the watcher cannot judge"

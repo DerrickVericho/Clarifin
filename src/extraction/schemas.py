@@ -1,4 +1,4 @@
-"""Public HTTP schemas for filing ingestion."""
+"""Public HTTP schemas for filing ingestion, and the watcher's failure note."""
 
 from datetime import datetime
 from typing import Literal
@@ -33,3 +33,11 @@ class IngestResult(BaseModel):
     filing: FilingSummary
     stored: StoredCounts
     warnings: list[str]
+
+
+class FailureNote(BaseModel):
+    """Why one file was moved to the failed folder."""
+
+    status_code: int | None
+    code: str | None
+    message: str | None

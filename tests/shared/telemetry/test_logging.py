@@ -302,3 +302,23 @@ def test_json_formatter_includes_application_error_fields() -> None:
     assert payload["error_code"] == "INVALID_FILING"
     assert payload["error_type"] == "ConflictingFactException"
     assert payload["error_message"] == "Conflicting values for Assets in role 2100000"
+
+
+def test_json_formatter_includes_watcher_fields() -> None:
+    """Keep the folder watcher's file and filing fields in the payload."""
+    record = logging.LogRecord(
+        "clarifin.test", logging.INFO, __file__, 1, "watcher_uploaded", (), None
+    )
+    record.file = "a.zip"
+    record.ticker = "AAAA"
+    record.fiscal_year = 2024
+    record.quarter = 4
+    record.filing_id = 7
+
+    payload = json.loads(JsonFormatter().format(record))
+
+    assert payload["file"] == "a.zip"
+    assert payload["ticker"] == "AAAA"
+    assert payload["fiscal_year"] == 2024
+    assert payload["quarter"] == 4
+    assert payload["filing_id"] == 7

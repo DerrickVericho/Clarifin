@@ -37,6 +37,11 @@ class JsonFormatter(logging.Formatter):
             "principal",
             "role",
             "reason",
+            "file",
+            "ticker",
+            "fiscal_year",
+            "quarter",
+            "filing_id",
         ):
             if name in record.__dict__:
                 fields[name] = record.__dict__[name]

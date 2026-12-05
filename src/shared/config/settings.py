@@ -11,7 +11,9 @@ from urllib.parse import quote, unquote, urlsplit
 
 from pydantic import (
     BaseModel,
+    DirectoryPath,
     Field,
+    HttpUrl,
     NonNegativeInt,
     PositiveFloat,
     PositiveInt,
@@ -128,6 +130,18 @@ class UploadSettings(_EnvSettings):
     upload_max_uncompressed_bytes: PositiveInt = 200 * 1024 * 1024
     upload_max_file_bytes: PositiveInt = 25 * 1024 * 1024
     upload_max_files: PositiveInt = 200
+
+
+class IngestSettings(_EnvSettings):
+    """The folder watcher's server address, API key and folder; not part of `Settings`."""
+
+    # An empty INGEST_WATCH_DIR must fail, not read as the working directory.
+    model_config = SettingsConfigDict(env_ignore_empty=True, hide_input_in_errors=True)
+
+    ingest_api_url: HttpUrl = HttpUrl("http://127.0.0.1:8080/api")
+    ingest_api_key: SecretStr = Field(min_length=1)
+    ingest_watch_dir: DirectoryPath
+    ingest_poll_seconds: PositiveInt = 5
 
 
 class TelemetrySettings(_EnvSettings):
