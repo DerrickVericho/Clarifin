@@ -68,7 +68,7 @@ class IngestFailedException(AppException):
     default_message = "Filing ingestion failed; no partial filing was committed"
 
 
-## Watcher Exceptions 
+## Watcher Exceptions
 class WatcherUnauthenticatedException(AppException):
     """The API answered 401: the watcher's key is missing or revoked."""
 
