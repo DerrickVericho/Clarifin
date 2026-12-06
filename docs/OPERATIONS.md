@@ -56,7 +56,7 @@ docker compose exec -e PYTHONPATH=src backend python -m auth.cli user disable an
 
 ## Folder watcher
 
-The watcher uploads every finished `inlineXBRL.zip` that lands in one folder; its behaviour is in [ARCHITECTURE.md](ARCHITECTURE.md#folder-watcher). It runs either as the optional Compose service `watcher` or on the host. Once:
+The watcher uploads every finished `inlineXBRL.zip` that lands in one folder; its behaviour is in [extraction/INGEST.md](extraction/INGEST.md#2-folder-watcher). It runs either as the optional Compose service `watcher` or on the host. Once:
 
 1. Issue it its own key: `docker compose exec -e PYTHONPATH=src backend python -m auth.cli create folder-watcher --role uploader`.
 2. Put the printed secret in `.env` as `INGEST_API_KEY`. Pick a dedicated folder, not the general Downloads folder: every ZIP in it is uploaded and moved, so an unrelated archive would end up in `failed/`. Point the browser's download location (or its "ask where to save" prompt) at it.
@@ -82,12 +82,12 @@ Stop it with Ctrl+C. Uploaded files collect in `done/` inside the watched folder
 
 ## Configuration
 
-Every environment variable the application reads is declared in `src/shared/config/settings.py`, grouped as `AppSettings`, `DatabaseSettings`, `RedisSettings`, `AuthSettings`, `UploadSettings`, `IngestSettings` and `TelemetrySettings`; each field is named after its variable. That module is also the only place `.env` is loaded; the path is the repository root's `.env`, whatever the working directory, and a missing file is ignored. A variable set in the process environment overrides the file. How the settings reach the code is in [ARCHITECTURE.md](ARCHITECTURE.md#settings).
+Every environment variable the application reads is declared in `src/shared/config/settings.py`, grouped as `AppSettings`, `DatabaseSettings`, `RedisSettings`, `AuthSettings`, `UploadSettings`, `IngestSettings` and `TelemetrySettings`; each field is named after its variable. That module is also the only place `.env` is loaded; the path is the repository root's `.env`, whatever the working directory, and a missing file is ignored. A variable set in the process environment overrides the file. How the settings reach the code is in [ARCHITECTURE.md](ARCHITECTURE.md#321-api-backend).
 
 - `DATABASE_URL` and `POSTGRES_PASSWORD` are secrets: their values are masked in `repr`, logs and tracebacks, and only the DSN passed to the database engine contains them. With `APP_ENV=PROD` the application refuses to start while the database password is a well-known default (`clarifin`, the code default, or `postgres`, the Compose fallback).
 - `REDIS_URL` (default `redis://:clarifin@127.0.0.1:6379/0`; Compose points it at the `redis` service) is a secret too, and PROD refuses it while its password is `clarifin` or empty. Redis holds active browser sessions; the client connects on first use, so the API starts without Redis and only cookie requests answer 503.
 - `AuthSettings` holds `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` (a secret), `GOOGLE_REDIRECT_URI` (required, no default; locally `http://localhost:8080/api/v1/auth/google/callback`, and it must match the Google console exactly), `OAUTH_STATE_SECRET` (signs the OAuth state cookie; unset means random per process, which suits one worker), `SESSION_TTL_HOURS` (default 168) and `SESSION_COOKIE_SECURE` (set `false` only for plain `http://localhost`).
-- `APP_ENV=DEV` logs at DEBUG, `APP_ENV=PROD` at INFO. Metrics are exported when `OTEL_EXPORTER_OTLP_ENDPOINT` is set; see [OBSERVABILITY.md](OBSERVABILITY.md).
+- `APP_ENV=DEV` logs at DEBUG, `APP_ENV=PROD` at INFO. Metrics are exported when `OTEL_EXPORTER_OTLP_ENDPOINT` is set; see [app/TELEMETRY.md](app/TELEMETRY.md#1-configuration).
 - `IngestSettings` holds the folder watcher's variables and sits outside the root `Settings`, so the server never needs them. The watcher also reads the server's `APP_ENV` and `UPLOAD_MAX_BYTES`, which have defaults. Its own are `INGEST_API_URL` (default `http://127.0.0.1:8080/api`, the proxy), `INGEST_API_KEY` (required, a secret: masked like the database password and never logged), `INGEST_WATCH_DIR` (required, an existing folder) and `INGEST_POLL_SECONDS` (default 5, positive). Compose also reads `INGEST_WATCH_DIR` as the host folder it mounts at `/watch` for the `watcher` service.
 
 ### Upload limits

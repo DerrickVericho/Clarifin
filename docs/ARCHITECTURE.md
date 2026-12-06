@@ -1,8 +1,83 @@
-# Backend architecture
+# Architecture
 
-How the backend is built: its components, how a request flows through them, and why they are separated. Components are named by package, class or function, never by file path, so this document survives files being moved or split.
+How Clarifin is put together as a whole: its repositories, the processes that run, how they talk to each other and to third parties, and where data lives. Components are named by repository, package, service or class, never by file path, so this document survives files being moved or split. How each part works inside is specified separately.
 
-## Packages
+## 1. Project structure
+
+Clarifin is three sibling repositories that run side by side on one server. They share no code; they meet only over HTTP, Docker networks and the telemetry contract.
+
+```
+AI Project/
+├── Clarifin/                         backend: API, proxy, database, cache, folder watcher, the specification
+│   ├── src/                          one Python package per feature
+│   │   ├── shared/                   infrastructure every feature uses: settings, resources, middleware, errors, telemetry, health, table mappings
+│   │   ├── auth/                     API keys, users, Google sign-in, sessions, the role check, terminal administration
+│   │   ├── extraction/               Service 1: filing upload, ZIP validation, parser, persistence, folder watcher
+│   │   └── report/                   Service 2: report generation, in development and not yet served
+│   ├── tests/                        mirrors src/; whole-application tests at its root
+│   ├── db/                           Alembic migrations and the schema generated from them
+│   ├── nginx/                        reverse proxy configuration
+│   ├── docs/                         the specification, indexed by its README
+│   ├── data-test/                    reference filings, never edited, and the archive the tests use
+│   └── .github/, .githooks/          CI workflows and the pre-push hook
+├── Clarifin-Frontend/                browser app
+│   ├── src/app/                      routes and layouts (Next.js App Router)
+│   ├── src/features/                 feature components: sign-in, account, upload
+│   ├── src/ui/                       shared building blocks: header, theme, not-found page
+│   ├── src/api/                      HTTP client, query client and the types generated from the backend's OpenAPI
+│   └── docs/                         design system
+└── ClarifinObservability/            collection, storage and dashboards for logs and metrics
+    ├── otel-collector/, loki/, prometheus/   pipeline configuration
+    ├── grafana/                      provisioned data sources and dashboards
+    └── docs/                         how the stack is composed and configured
+```
+
+## 2. System diagram
+
+```
+                          ┌──────────────┐
+  Person ── browser ────► │              │ ── / ──────► Frontend (Next.js) ──► Sentry
+                          │    Nginx     │
+  Folder watcher ───────► │   :8080      │ ── /api/ ──► Backend (FastAPI) ───► Google (OpenID Connect)
+  (uploader API key)      └──────────────┘                 │      │
+                              network: edge                │      └──► Redis (live sessions)
+                                                           ▼
+                                                      PostgreSQL (filings, users, keys, session history)
+                                                           ▲
+  ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─ ─│─ ─ network: clarifin ─ ─ ─ ─
+  Observability:  every container ─stdout─► Docker json-file ─► OTel Collector ─► Loki ──────┐
+                  backend OTel SDK ─OTLP push─► OTel Collector ─► Prometheus ◄─ scrape ──┐   ├─► Grafana
+                  node-exporter (host), postgres-exporter (PostgreSQL) ──────────────────┘ ──┘
+```
+
+- Nginx is the single entry point. The browser and the folder watcher both reach the backend through it, so rate limits, body limits and security headers apply to every caller alike.
+- The browser loads the frontend and calls `/api` on the same origin; it never talks to the backend container directly, so no CORS is needed.
+- Only the backend joins both networks. Nginx and the frontend cannot reach PostgreSQL or Redis.
+- IDX is not connected to anything: a person downloads each filing by hand and the folder watcher, or the upload page, sends it in.
+
+## 3. Core components
+
+### 3.1. Frontend
+
+| | |
+|---|---|
+| **Name** | Clarifin Frontend (`Clarifin-Frontend` repository) |
+| **Description** | The browser app: a landing page that explains the product, Google sign-in, an account menu, and filing upload for `uploader` and `admin`. It displays the figures the API returns and never computes, rounds or derives a financial value. Every write it sends carries the CSRF header the backend requires of cookie-authenticated requests. |
+| **Technologies** | TypeScript, Next.js (App Router, standalone server), React, TanStack Query, Tailwind CSS, Sentry SDK, types generated by `openapi-typescript` |
+| **Deployment** | Its own Compose project builds one container, `frontend`, a Node server on port 80 that joins the backend's `clarifin-edge` network; Nginx serves it at `/`. In development `next dev` runs on port 5173 and rewrites `/api` to Nginx. |
+
+### 3.2. Backend services
+
+#### 3.2.1. API backend
+
+| | |
+|---|---|
+| **Name** | Clarifin backend (`Clarifin` repository, container `clarifin-backend`) |
+| **Description** | The HTTP API under `/v1`: Service 1 (`POST /v1/filings`), authentication and the browser's own session endpoints, plus unversioned `/health` and `/health/db` for container checks. It parses filings deterministically, with no language model, and stores them with full provenance. |
+| **Technologies** | Python 3.12, FastAPI on Uvicorn, Pydantic and pydantic-settings, SQLAlchemy (async) with asyncpg, Alembic, lxml, redis-py, Authlib, OpenTelemetry SDK |
+| **Deployment** | One container built from the repository, started by the backend's Compose project. It applies the Alembic migrations, then runs Uvicorn with root path `/api` on port 8000, which is never published to the host. |
+
+The code is split by feature, and the import direction is fixed:
 
 | Package | Holds | Never |
 |---|---|---|
@@ -12,88 +87,107 @@ How the backend is built: its components, how a request flows through them, and 
 
 Features import from `shared`; nothing in `shared` imports from a feature. A feature declares its own error classes, statuses and response schemas, so `shared` never lists a feature's codes.
 
-## Composition
+**Composition.** `create_app(settings=None)` is the one entry point: it registers a single root router, the middleware stack and the startup and shutdown resources. Uvicorn runs it as a factory (`main:create_app --factory`), so importing the module reads no environment; tests call the same factory with their own resources. The root router gathers every feature router under `/v1`, so a new feature adds one line there. The lifespan stores one frozen `AppResources` (engine, session factory, upload limits, Redis client, auth settings) on the app and clears it at shutdown; `get_resources` is its only reader. `configure_middleware` assembles the stack in one place: the upload body limit innermost, then the session middleware for the OAuth state cookie, then request logging outermost.
 
-`create_app(settings=None)` is the composition entry point: it registers the one root router and the middleware stack and manages startup and shutdown resources. Uvicorn runs it with `main:create_app --factory`, so importing the module reads no environment; tests call the same factory and replace the resources with an engine bound to their temporary tables.
+**Settings.** A root `Settings` model holds the groups `app`, `database`, `redis`, `auth`, `upload` and `telemetry`. `create_app()` reads it once through a cached `get_settings()`, unless a test passes its own, and hands each group to the code that needs it. The settings classes are the one place configuration is read.
 
-The root router gathers every feature router under one `APIRouter(prefix="/v1")` and, with the health router, into the single router the app registers, so a new feature adds one line there. `/health` and `/health/db` stay unversioned because container health checks call them.
+#### 3.2.2. Folder watcher
 
-The lifespan stores one frozen `AppResources` (engine, session factory, upload limits, Redis client, auth settings) on `app.state.resources` and clears it at shutdown. `get_resources` is the only reader of `app.state` and returns nothing outside that lifetime.
+| | |
+|---|---|
+| **Name** | Folder watcher (`extraction.watcher`) |
+| **Description** | A client process, not part of the server. It polls one folder the browser downloads into, uploads each finished `.zip` through Nginx with an `uploader` API key, and moves it to `done/` or `failed/` by the answer. From its own feature it imports only the response schemas, records and error classes, so it depends on the backend only through the HTTP contract. Its folders are its whole state: no table, no migration. |
+| **Technologies** | Python 3.12, httpx2, the backend's settings model |
+| **Deployment** | The optional Compose service `watcher` (profile `watcher`, same image as the backend, joins `clarifin-edge`, mounts the folder), or `python -m extraction.watcher` on the host. |
 
-`configure_middleware` assembles the whole stack in one place: the upload body limit innermost, then Starlette's `SessionMiddleware` for the OAuth state cookie, then request logging outermost.
+#### 3.2.3. Report generator
 
-### Settings
+| | |
+|---|---|
+| **Name** | Service 2 (`report` package) |
+| **Description** | Turns a plain-language request into an equity research PDF: reads the request, checks coverage in PostgreSQL, computes metrics in code, has a model write the narrative from the computed table, re-checks every number in the draft, and renders the PDF. In development: no endpoint, container or migration yet. |
+| **Technologies** | Python; the language model provider is not yet integrated |
+| **Deployment** | Not deployed |
 
-A root `Settings` model holds the setting groups as `app`, `database`, `redis`, `auth`, `upload` and `telemetry`; `create_app()` reads it once through `get_settings()`, cached with `functools.lru_cache`, unless a test passes its own `Settings`, and hands each group to the code that needs it. A test that changes the environment constructs a settings class directly. The settings classes are the one place configuration is read.
+### 3.3. Reverse proxy
 
-## Upload flow
+| | |
+|---|---|
+| **Name** | Nginx (service `nginx` in the backend's Compose project) |
+| **Description** | The only published port. Routes `/api/` to the backend with the prefix removed and `/` to the frontend, resolved at request time so Nginx starts without it. Applies per-address rate limits (a stricter one on Google sign-in), answers a throttled request with the API's error envelope, caps bodies at 26 MiB, overwrites `X-Forwarded-For` with the caller's address, and adds the security headers to every response. |
+| **Technologies** | Nginx |
+| **Deployment** | One container on `clarifin-edge`, port 80 published on the host as `NGINX_PORT` (8080 by default). Plain HTTP today. |
 
-The upload flow is shared request middleware → authentication dependency → router → `ExtractionService` → ZIP validation and parser → `FilingRepository` → PostgreSQL.
+### 3.4. Observability stack
 
-The upload body-limit middleware caps the whole request to `UPLOAD_MAX_BYTES + 65,536` bytes before multipart parsing, including requests without Content-Length, so the protection runs before the endpoint can allocate upload storage. The application configures it for `POST /v1/filings` as a literal path; a test fails if that path is not the real upload route, and the byte ceiling is derived from the upload limits at startup.
+| | |
+|---|---|
+| **Name** | Clarifin Observability (`ClarifinObservability` repository) |
+| **Description** | Collects, stores and shows the logs and metrics of the app and its host. The backend's side is a contract: JSON logs on stdout and OTLP metrics pushed to `OTEL_EXPORTER_OTLP_ENDPOINT`. The app is fail-open: it never waits on this stack, and runs the same without it. |
+| **Technologies** | OpenTelemetry Collector (Docker log files, Docker stats, OTLP), Loki for logs, Prometheus for metrics, Grafana for dashboards, node-exporter for the host, postgres-exporter for PostgreSQL |
+| **Deployment** | Its own Compose project on the `clarifin` network, started after the backend's. Prometheus, Grafana and the Collector's OTLP port listen on localhost only. |
 
-FastAPI first resolves `require_role`, which looks the API key up through the resources and answers 503 `SERVICE_UNAVAILABLE` when there are none, so availability and authentication answer before request validation and the multipart check. FastAPI reads the multipart body before it runs dependencies, so an unauthenticated upload is still received, up to the body limit, before it is rejected with 401. Nothing is unpacked, parsed or stored. The proxy's rate limit bounds that traffic.
+## 4. Data stores
 
-The extraction router is the only extraction component that touches HTTP. It checks that the multipart form has one `file` field, builds `ExtractionService` from the resources, calls `ingest_package` with the upload stream, closes the upload file and serializes the result. ZIP validation then checks the archive's paths, layout and resource limits before anything is extracted.
+### 4.1. PostgreSQL
 
-The service validates every member before extraction, extracts to a per-request temporary directory, hashes sorted filenames and contents, checks for a duplicate, parses XML, shapes the four record sets and persists them. Blocking archive and XML work runs in the thread pool; database work uses SQLAlchemy `AsyncEngine` and `AsyncSession` with the asyncpg driver. Temporary files are cleaned on success, duplicate, failure or cancellation.
+| | |
+|---|---|
+| **Name** | Primary store (service `db`, container `clarifin-db`) |
+| **Type** | PostgreSQL 17 |
+| **Purpose** | Everything that must not be lost: filings with full provenance, and the people, keys and session history that act on them. Business and audit records are written in the same transaction as the action they describe. The schema changes only through Alembic migrations, and its `CHECK` and unique constraints carry rules such as filing identity and allowed roles. |
+| **Key tables** | Filings: `filing`, `role`, `fact`, `disclosure`. Auth: `app_user`, `api_key`, `user_session`. |
 
-`ExtractionService` creates one `FilingRepository` from the application session factory at initialization. The service opens a session for deduplication and another for the write transaction, passing each session to repository methods; it still owns transaction boundaries. One transaction inserts `filing`, then `role`, `fact` and `disclosure`. PostgreSQL generates IDs and `ingested_at`. Any failure rolls the whole transaction back. The unique source-hash constraint also arbitrates concurrent duplicate uploads.
+### 4.2. Redis
 
-The service translates infrastructure or unexpected failures into safe extraction error classes and never imports FastAPI. It classifies database errors by SQLSTATE because the asyncpg dialect reports server-side connection, resource and shutdown errors as a generic `DBAPIError`: class `08` (connection), `53` (insufficient resources) and `57P` (shutdown or startup) become 503, as does `ENOSPC`; any other OS or database error, including a rejected insert, becomes 500 `INGEST_FAILED`. The parser depends only on application error types, never on FastAPI or SQL.
+| | |
+|---|---|
+| **Name** | Session store (service `redis`, container `clarifin-redis`) |
+| **Type** | Redis 8, password-protected, append-only persistence |
+| **Purpose** | Live browser sessions, one key per session named by the token's SHA-256 and expiring after the session lifetime, so an authenticated browser request costs one read and no database query. Losing Redis signs everyone out; it never loses a record, because the history stays in PostgreSQL. |
 
-Each layer has its own record types. The database tables have SQLAlchemy mappings in `shared`, including database-generated IDs and timestamps; `role` follows its composite primary key `(filing_id, role_code)` and has no `id` column. The parser returns typed parser records, the service shapes them into persistence records and returns the stored filing result with child counts, and the router converts that result to Pydantic response models for validation, serialization and OpenAPI. The response boundary converts database JSONB warnings to the API list without making the repository depend on HTTP. The schema itself comes from the Alembic migrations.
+### 4.3. Telemetry stores
 
-## Folder watcher
+Loki keeps logs and Prometheus keeps metrics, each in its own Docker volume on the same disk; Grafana keeps its own state in a third. Docker's json-file logs, capped per container, are the buffer between the app and the Collector, so a crash or a stopped Collector loses no line already written.
 
-The folder watcher is a separate client process inside the `extraction` package, not part of the server; `python -m extraction.watcher` runs it. It reads a local folder, a dedicated folder the browser downloads into, so it runs either on the host or as the optional Compose service `watcher` (profile `watcher`), which mounts that folder. Either way it reaches the backend only through the proxy's `POST /api/v1/filings` with an `uploader` API key; under Compose that is `http://nginx/api` on the `edge` network. From its own feature it imports only the response schemas, records and error classes, never the service, repository, parser or ZIP validation, and nothing from `auth`. A change to the ingest service therefore reaches the watcher only through the HTTP contract in [API.md](API.md#post-v1filings).
+## 5. External integrations
 
-It has three parts: an entry point that reads settings, builds the HTTP client and turns a stop or Ctrl+C into an exit code; `FolderWatcher`, which holds the client, folder, limits and last snapshot and decides what each answer means; and file helpers that stamp, list, name and move files, kept apart from HTTP.
+| Service | Purpose | Integration |
+|---|---|---|
+| Google | Identity for people: sign-in and sign-up. Only `openid email profile`; no Google API access and no stored Google token | OpenID Connect authorization code flow with state, nonce and PKCE, through Authlib in the backend |
+| IDX | The source of every filing | None. `idx.co.id` refuses automated requests, so a person downloads each `inlineXBRL.zip` by hand |
+| Sentry | Frontend error reports, with no personal data, cookies or request bodies | Sentry SDK in the browser and the Next.js server; source maps uploaded at build and never served |
+| Language model provider | Reading report requests, writing and checking the narrative, for Service 2 | Not yet integrated |
+| GitHub Actions | Backend CI and the dependency audit | Workflows in the backend repository |
 
-Every `INGEST_POLL_SECONDS` it lists the `*.zip` files directly inside `INGEST_WATCH_DIR`, oldest first, and takes only non-empty ones whose size and modification time have not changed since the previous poll. That stability check keeps out a file the browser or a copy is still writing, and the size check keeps out a browser's empty placeholder. It uploads one file at a time, and the response decides where the file goes. Each status has its own `reason` in the watcher's log, and `FolderWatcher`'s tables hold the same mapping:
+## 6. Deployment and infrastructure
 
-| Status | Reason | Meaning | File | Watcher |
-|---|---|---|---|---|
-| 201 | `ingested` | A new filing was stored | moved to `done/`, renamed from the response's ticker, fiscal year, quarter and the first 12 characters of `source_sha256`; an earlier copy with that name is the same contents and is replaced | continues |
-| 200 | `duplicate` | The same contents were already stored | as 201 | continues |
-| 400 | `invalid_upload` | `INVALID_REQUEST`, `INVALID_ARCHIVE` or `MISSING_DEI` | moved to `failed/` as `<UTC timestamp>_<original name>`, beside a `.json` note with the HTTP status and the response's `code` and `message` | continues |
-| 413 | `too_large` | `UPLOAD_LIMIT_EXCEEDED`, also for a file larger than `UPLOAD_MAX_BYTES`, checked before sending (the note's status is then empty) | as 400 | continues |
-| 422 | `invalid_filing` | `INVALID_FILING` or `REQUEST_VALIDATION_ERROR` | as 400 | continues |
-| 500 | `ingest_failed` | `INGEST_FAILED` or `INTERNAL_ERROR` | as 400 | continues |
-| 429 | `rate_limited` | Over the proxy's rate limit | left in place for the next poll | continues |
-| 502 | `bad_gateway` | The proxy reached no backend, for example while it restarts | as 429 | continues |
-| 503 | `unavailable` | The database or temporary storage is unavailable | as 429 | continues |
-| 504 | `gateway_timeout` | The backend outlasted the proxy's timeout | as 429 | continues |
-| — | `connection`, `file_locked`, `changed` | No answer (connection error or timeout), a locked file, or a file changed since it was listed (checked before sending and again before moving) | as 429 | continues |
-| 401 | — | The key is missing or revoked | left in place | raises `WatcherUnauthenticatedException` (`WATCHER_UNAUTHENTICATED`) and exits non-zero |
-| 403 | — | The key lacks the `uploader` role | left in place | raises `WatcherForbiddenException` (`WATCHER_FORBIDDEN`) and exits non-zero |
-| 404 | — | `INGEST_API_URL` does not lead to the endpoint | left in place | raises `WatcherNotFoundException` (`WATCHER_API_NOT_FOUND`) and exits non-zero |
-| any other, or a 200/201 that is not the endpoint's response | — | The watcher cannot judge a file by it | left in place | raises `WatcherUnexpectedAnswerException` (`WATCHER_UNEXPECTED_ANSWER`, class status 502, the answered status in its message) and exits non-zero |
+| | |
+|---|---|
+| **Host** | One server running Docker; no cloud provider services |
+| **Orchestration** | Three Compose projects started in order: the backend's (Nginx, backend, PostgreSQL, Redis, optional watcher), which creates the networks; the frontend's; then the observability stack's |
+| **Networks** | `clarifin-edge`: Nginx, backend, frontend, watcher. `clarifin`: backend, PostgreSQL, Redis, observability stack |
+| **Published ports** | Nginx on all interfaces; PostgreSQL, Redis, Prometheus, Grafana and the Collector's OTLP port on `127.0.0.1` only; the backend and frontend on none |
+| **CI/CD** | Backend: GitHub Actions runs Ruff, mypy and pytest against PostgreSQL and Redis service containers, plus a weekly and lockfile-triggered `pip-audit`. Every repository with code has a pre-push hook that runs its checks locally. Deployment is manual: `docker compose up -d --build` per project |
+| **Monitoring and logging** | Grafana over Loki and Prometheus for the backend, containers, host and PostgreSQL; Sentry for frontend errors |
 
-The folders are the watcher's whole state: no database table, no migration, and what happened to each file is visible in the file manager. `done/` and `failed/` sit inside the watched folder and are created on first use. A 500 goes to `failed/` rather than being retried because `INGEST_FAILED` is not a transient code; retrying it every poll would repeat the same failure forever. Only 429, 502, 503 and 504 mean "try later"; the proxy answers 502 or 504 while the backend restarts.
+## 7. Security considerations
 
-## Authentication
+| | |
+|---|---|
+| **Authentication** | Machines send an API key, looked up in PostgreSQL on every request so a revocation takes effect at once. People sign in with Google, then send a session cookie, checked with one Redis read. One credential per request; bearer tokens are refused. The server stores only SHA-256 digests of keys and session tokens. |
+| **Authorization** | Role-based: `admin`, `uploader`, `user`. Every protected endpoint declares its allowed roles through one dependency. Keys and users are administered from a terminal, never over HTTP. |
+| **CSRF** | A cookie-authenticated write needs `X-Clarifin-CSRF: 1` from the app's own origin, checked with Fetch Metadata or `Origin`. |
+| **Data in transit** | Plain HTTP on the local proxy today; session cookies are `Secure` by default. TLS and HSTS join Nginx when it serves HTTPS. |
+| **Secrets** | `.env` files and Docker secret files, all git-ignored. In production the backend refuses to start with a default database or Redis password. Logs name a caller by key name or email, never by secret. |
+| **Perimeter** | Nginx is the only published entry point: rate limits, a body limit before the backend allocates anything, and `nosniff`, `strict-origin-when-cross-origin` and `frame-ancestors 'none'` on every response. Network separation keeps the proxy and the frontend away from the stores. |
+| **Practices** | Weekly dependency audit; untrusted archives are validated for paths, layout and size before anything is extracted; Sentry sends no personal data; Grafana allows no sign-up and keeps its admin credentials in secret files. |
 
-The auth dependency reads `X-API-Key` or the `clarifin_session` cookie (and refuses a bearer header), applies the one-credential rule and the CSRF guard, resolves the caller to a `Principal` through the auth services, and refuses callers whose role is not allowed. Keys and users are administered from the terminal, never over HTTP.
+## 8. Development and testing
 
-Google sign-in: the login route sends `state`, `nonce` and PKCE (`S256`); the state travels in the signed `clarifin_oauth_state` cookie (10 minutes, `HttpOnly`, `SameSite=Lax`) set by Starlette's `SessionMiddleware`. It answers 503 when `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET` or `GOOGLE_REDIRECT_URI` is unset. On the callback, Authlib checks the state, exchanges the code and verifies the ID token. Only one component imports Authlib; it turns Google's callback into a `GoogleIdentity`, and tests replace that one step through the `google_verifier` dependency. The account must have `email_verified` and not be disabled. A new email is signed up as `user`; an email registered with `user add` keeps its role. Either way the first login links the email to Google's `sub`, and later logins match on `sub`. Success writes a `user_session` row and a Redis key, sets the cookie and redirects to the `next` path the login route saved in the same signed cookie (`/` when it was missing or unsafe). Google's own tokens are discarded.
-
-The `clarifin_session` cookie holds a random 32-byte token; Postgres and Redis store only its SHA-256. Each request with the cookie costs one Redis `GET` of `session:<token_sha256>`; the database is not read. The value holds the user ID, email, role and the Google profile photo URL from sign-in (`null` unless HTTPS). Logout ends the session in Redis and stamps `revoked_at`. API keys are looked up in the database on every request, so revocation takes effect at once. Failed logins live only in the logs; there is no table for them.
-
-## Exceptions
-
-The rules for application errors are in [app/ERRORS.md](app/ERRORS.md). The design choices specific to this backend: archive, missing-DEI and `UploadLimitException` derive directly from `AppException`, and only extraction-contract violations share `PackageException` (`INVALID_FILING`). `UploadLimitException` lives in `shared` because both the body-limit middleware and ZIP validation raise it, each with its own limit in the message. The folder watcher has one class per answer that stops it and never turns them into a response, only into the `watcher_stopped` log and exit code 1. Sign-in refusals raise `LoginRejectedException`, which the callback catches and turns into a redirect; its reason goes only to the log.
-
-`configure_exception_handlers` installs handlers for application errors, FastAPI and Starlette HTTP errors, request validation, and unexpected exceptions; the public response model and serializer sit beside it in `shared`. The global application handler calls `app_error_response`, which reads the status from the exception class, logs the failure once, and serializes the public response. The upload body-limit middleware calls the same function because it rejects requests before FastAPI can invoke a handler. The request logging middleware answers an unclassified exception itself (500 `INTERNAL_ERROR`) rather than re-raising it to the server. `/health/db` keeps its readiness response because it returns a status rather than raising an exception.
-
-## Tests
-
-The test tree mirrors the package layout of the source tree; tests of the whole application (startup, readiness, migrations) sit at its root. Tests run against the real PostgreSQL and Redis containers.
-
-- **Parser:** extraction and the regression digest from the one checked-in filing archive, with no database.
-- **ZIP validation:** unsafe archive rejection.
-- **Ingest:** the HTTP API and real PostgreSQL persistence, duplicate handling, revisions, rollback and cleanup, using the same archive.
-- **Request boundary and exceptions:** the standalone middleware, the shared response serializer, class metadata, handler registration, safe messages, and one status per error code.
-- **Folder watcher:** single files against the real application and PostgreSQL with the same archive, a mock transport for the proxy's answers and the poll loop, the `done/`, `failed/` and exit outcomes, and that a file still growing or changed since it was listed is left alone.
-
-A shared fixture extracts the archive once per test session.
+| | |
+|---|---|
+| **Local setup** | Start the backend's Compose project first (it creates the networks), then the frontend's and the observability stack's. The backend runs from source with `uv`, needing only the `db` and `redis` containers; the frontend runs `next dev` against Nginx on port 8080. |
+| **Testing frameworks** | Backend: pytest against real PostgreSQL and Redis containers. Frontend: Vitest with Testing Library, jsdom and MSW. |
+| **Code quality** | Backend: Ruff (lint and format) and strict mypy. Frontend: Biome (lint and format) and TypeScript `tsc`. |
+| **Contract between repositories** | The backend's OpenAPI schema is the source of the frontend's API types, regenerated when the API changes; the error envelope and codes are the same for every caller. |

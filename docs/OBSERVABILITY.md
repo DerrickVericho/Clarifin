@@ -1,96 +1,39 @@
 # Observability
 
-What Clarifin emits for monitoring: logs and metrics now, traces once the LLM agents exist. This is a contract for whatever collects it. The collection stack (OTel Collector, Loki, Prometheus, Grafana) is the `ClarifinObservability` repo; how it stores and shows this output is documented there.
+What Clarifin as a whole emits for monitoring, and how it reaches the collection stack: logs and metrics now, traces once the LLM agents exist. This is the contract for whatever collects it. The collection stack (OTel Collector, Loki, Prometheus, Grafana) is the `ClarifinObservability` repo; how it stores and shows this output is documented there. The backend's own events, fields, metrics and their configuration are specified with the backend rules.
 
 ## Outputs
 
 ```
-LOGS     every container ─stdout─► Docker json-file   (one JSON object per line)
-METRICS  backend OTel SDK ─OTLP/HTTP push─► <OTEL_EXPORTER_OTLP_ENDPOINT>/v1/metrics
+LOGS     every container ─stdout─► Docker json-file ─► OTel Collector ─► Loki
+METRICS  backend OTel SDK ─OTLP/HTTP push─► <OTEL_EXPORTER_OTLP_ENDPOINT>/v1/metrics ─► Prometheus
+         host, PostgreSQL ─► exporters ─scrape─► Prometheus
+ERRORS   frontend (browser and Next.js server) ─► Sentry
 ```
 
 - **Fail-open.** The application never waits on observability. Logs go to stdout, and the SDK exports metrics from a background thread. A missing or failing collector costs telemetry, never requests.
 - **Logs stay on stdout.** The application writes no log files and has no log exporter. Docker keeps the stream on disk until a collector reads it, so a crash does not lose the lines written before it.
 - **Records that must not be lost are not logs.** Business and audit records belong in PostgreSQL, in the same transaction as the action they describe.
 
-## Configuration
+## Sources
 
-| Variable | Effect |
-|---|---|
-| `OTEL_EXPORTER_OTLP_ENDPOINT` | OTLP/HTTP base URL, for example `http://otel-collector:4318`. Metrics go to `<url>/v1/metrics`. Unset or empty means no exporter is created. |
-| `OTEL_METRIC_EXPORT_INTERVAL` | Export interval in milliseconds, read by the SDK (default 60000). |
-| `OTEL_SEMCONV_STABILITY_OPT_IN` | Defaults to `http` (stable HTTP metric names). Set explicitly only to override. |
+| Source | Logs | Metrics |
+|---|---|---|
+| Backend API | JSON, one event per line | HTTP server metrics over OTLP |
+| Folder watcher | JSON, same format as the API | None |
+| Nginx | Access log as JSON, error log as plain text | None |
+| PostgreSQL | Plain text | Statistics through `postgres-exporter` |
+| Redis | Plain text | None |
+| Frontend | The Next.js server's plain text | None; errors go to Sentry |
+| Host | — | CPU, memory, filesystems, network through `node-exporter`; per-container usage from the Docker API |
 
-The endpoint is read through `TelemetrySettings`, like every other setting, so a value in `.env` takes effect even though the SDK itself reads only the process environment.
+## Container logs
 
-Every metric carries the resource attributes `service.name=clarifin-backend`, `service.version` (`version` in `pyproject.toml`, overridable with `APP_VERSION`) and `deployment.environment.name` (`APP_ENV`).
+Every Compose service of the app, the backend's and the frontend's, uses the `json-file` driver with `tag: "{{.Name}}"` and rotates at 5 MB × 3 files. The tag names the container on every line; the observability stack collects only tagged containers and uses the tag as the service name, so a new service needs the same logging options. Rotation drops files a collector has not read yet, and recreating a container deletes its log file.
 
-## Lifecycle
-
-`create_app` builds the meter provider and instruments FastAPI before the app starts, because the instrumentation rewraps the middleware stack. There is no global meter provider: it is passed explicitly, so each test owns its provider and reader. The lifespan shuts the provider down after closing the database, which exports the last partial interval. A hard kill loses at most one interval of metrics.
-
-The SDK exports nothing until an instrument has recorded something. Health checks are not measured, so after a start the backend sends its first metrics only after the first other request; an idle backend with no `clarifin-backend` series is not a broken link.
-
-Code lives in `src/shared/telemetry/`: `logging.py` for the JSON log format and request correlation, `metrics.py` for the meter provider and HTTP instrumentation.
-
-## Metrics
-
-| Metric | Type | Attributes | Recorded |
-|---|---|---|---|
-| `http.server.request.duration` | Histogram, `s` | `http.route`, `http.request.method`, `http.response.status_code`, `url.scheme`, `network.protocol.version` | Every request except `/health` and `/health/db` |
-| `http.server.active_requests` | UpDownCounter | `http.request.method`, `url.scheme` | Every request except the health checks |
-| `http.server.request.body.size`, `http.server.response.body.size` | Histogram, `By` | As `http.server.request.duration` | When the message declares `Content-Length` |
-
-The status code of `POST /v1/filings` already separates the outcomes: 201 new filing, 200 duplicate, 4xx rejected upload, 503 unavailable infrastructure, 500 bug. There is therefore no separate outcome counter; the `error_code` of a failure is in the logs.
-
-Health checks are excluded because Docker calls them every few seconds and they would dominate the request metrics.
-
-What a consumer needs to know when querying:
-
-- Points arrive every 60s by default, so a `rate()` window needs at least two intervals.
-- Each process exports its own series under its own `instance`, which starts at the process's first recorded request and never resets. The first sample of a counter is therefore already 1.
-- Prometheus translates the names, for example `http.server.request.duration` becomes `http_server_request_duration_seconds`.
-
-## Rules for new metrics
-
-- **Bounded attributes only.** Values come from a closed set: route, method, status code, or a small enum. Never a ticker, `filing_id`, `request_id`, hash, or error message; those belong in logs. Every distinct attribute combination is a separate time series.
-- **Names and units follow the OpenTelemetry semantic conventions.** Domain metrics use the `clarifin.` prefix, durations are in seconds and sizes in bytes.
-- **Do not duplicate an existing signal.** Prefer an attribute that HTTP metrics already carry, and leave per-stage timing to traces.
-- **Instruments travel through `AppResources`**, created from the app's meter provider, and every metric has a test that reads it back through `InMemoryMetricReader`.
-
-## Logs
-
-Every Compose service uses the `json-file` driver with `tag: "{{.Name}}"` and rotates at 5 MB × 3 files. The tag names the container on every line; the observability stack collects only tagged containers and uses the tag as the service name, so a new service needs the same logging options. Rotation drops files a collector has not read yet, and recreating a container deletes its log file.
-
-| Container | Format |
-|---|---|
-| backend | One JSON object per line; events below |
-| nginx | Access log: one JSON object per request (below). Error log: plain text, since the open-source build has no JSON format |
-| db | PostgreSQL's default plain text |
+## Nginx access log
 
 The Nginx access log (`log_format json` in `nginx/nginx.conf`) has: time, client address, method, `uri` without the query string, status, sizes, `request_time`, upstream address, status and time, referer and user agent. Its `request_id` is the backend's `X-Request-ID` response header, so a proxied request has the same ID in the Nginx and backend logs; it is empty for responses not produced by the backend. The Nginx access log records neither `X-API-Key` nor `Authorization`.
-
-### Backend log events
-
-Application logs are newline-delimited JSON on stdout. Set `APP_ENV=DEV` for DEBUG logs or `APP_ENV=PROD` for INFO logs; both modes use the same JSON fields. Request bodies and query strings are not logged.
-
-- Each HTTP request has one `request_completed` event with `request_id`, `client_ip`, method, path, status code and duration in milliseconds. Other logs emitted while handling that request carry its `request_id` and `client_ip`.
-- An authenticated request also has one INFO `request_authenticated` event with `principal` (the API key's name, or the email behind a session cookie) and `role`. The key itself is never logged.
-- Google sign-in logs INFO `login_succeeded` (`principal`, `role`), WARNING `login_rejected` with a `reason` (`email_unverified`, `sub_mismatch`, `disabled`, `signup_conflict` or `google_error`), and INFO `logout`. Failed logins live only in these logs.
-- Application errors are logged once, where they are turned into a response, with `error_code` and `error_type`: an anticipated rejection (status below 500) is an INFO `application_rejection` event that also carries the public `error_message` but no traceback; a mapped server failure is an ERROR `application_failure` event with the full exception chain. An exception no handler classified is an ERROR `unhandled_request_exception` event with its traceback, logged by the request middleware while the request context is still active, so it carries `request_id` as well.
-
-The response includes `X-Request-ID`; a client-supplied value is accepted only when it contains 1–64 ASCII letters, digits, dots, underscores or hyphens, otherwise the server generates one. `client_ip` comes from the ASGI connection address; deployments must explicitly configure trusted proxies before relying on forwarded addresses (see [OPERATIONS.md](OPERATIONS.md#proxy-and-networks)).
-
-### Folder watcher log events
-
-On the host its lines go to its own terminal; as the Compose service `watcher` they go to the container logs like the backend's. It uses the same JSON format and `APP_ENV` levels as the backend, records no metrics, and never logs the API key. Every event below has `logger` set to `clarifin.watcher`, whichever module emits it.
-
-Each `reason` stands for one status; the full table is in [ARCHITECTURE.md](ARCHITECTURE.md#folder-watcher).
-
-- INFO `watcher_uploaded` per file moved to `done/`: `file`, `reason` (`ingested` for 201, `duplicate` for 200), `status_code`, `ticker`, `fiscal_year`, `quarter`, `filing_id`.
-- WARNING `watcher_rejected` per file moved to `failed/`: `file`, `reason` (`invalid_upload` 400, `too_large` 413, `invalid_filing` 422, `ingest_failed` 500), `status_code`, `error_code`, `error_message`.
-- WARNING `watcher_retry` per file left for the next poll: `file` and `reason` (`rate_limited` 429, `bad_gateway` 502, `unavailable` 503, `gateway_timeout` 504, or without an answer `connection`, `file_locked` or `changed`). `changed` means the file changed since it was listed, so it stays for the next poll.
-- ERROR `watcher_stopped` before a non-zero exit: `status_code`, `error_code` and `error_message` of the stop exception (`WATCHER_UNAUTHENTICATED` 401, `WATCHER_FORBIDDEN` 403, `WATCHER_API_NOT_FOUND` 404, `WATCHER_UNEXPECTED_ANSWER` 502, whose message names the status the API answered).
 
 ## Database statistics
 

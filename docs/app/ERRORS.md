@@ -74,11 +74,18 @@ Each class declares these as class variables:
 
 - `main()` catches `AppException`, reports its code and message (printed for a CLI, a log event for a worker), and returns exit code 1. `KeyboardInterrupt` returns 0.
 - `main()` catches nothing broader. An unexpected exception ends the process with its traceback.
-- An exception that a process never turns into a response still follows sections 2 to
-  4. Its `status_code` names the category of the failure, the same way it would over HTTP.
+- An exception that a process never turns into a response still follows sections 2 to 4. Its `status_code` names the category of the failure, the same way it would over HTTP.
 
 ## 7. Contract and tests
 
 - Adding or changing a `code`, its status, or a public message below 500 is a contract change: update the error tables in [API.md](../API.md) in the same commit.
 - Every class is raised by at least one test that asserts its `code` and status.
 - The one-code-one-status test covers every `AppException` subclass outside the tests, so a new feature package is checked once its errors module is imported by the app.
+
+## 8. In this backend
+
+The choices the current packages made under these rules, and how the handlers are wired.
+
+Archive, missing-DEI and `UploadLimitException` derive directly from `AppException`, and only extraction-contract violations share `PackageException` (`INVALID_FILING`). `UploadLimitException` lives in `shared` because both the body-limit middleware and ZIP validation raise it, each with its own limit in the message. The folder watcher has one class per answer that stops it and never turns them into a response, only into the `watcher_stopped` log and exit code 1. Sign-in refusals raise `LoginRejectedException`, which the callback catches and turns into a redirect; its reason goes only to the log.
+
+`configure_exception_handlers` installs handlers for application errors, FastAPI and Starlette HTTP errors, request validation, and unexpected exceptions; the public response model and serializer sit beside it in `shared`. The global application handler calls `app_error_response`, which reads the status from the exception class, logs the failure once, and serializes the public response. The upload body-limit middleware calls the same function because it rejects requests before FastAPI can invoke a handler. The request logging middleware answers an unclassified exception itself (500 `INTERNAL_ERROR`) rather than re-raising it to the server. `/health/db` keeps its readiness response because it returns a status rather than raising an exception.
