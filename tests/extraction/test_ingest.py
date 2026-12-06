@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import errno
 import json
+import logging
 import socket
 from collections.abc import AsyncIterator, Sequence
 from contextlib import asynccontextmanager
@@ -559,6 +560,53 @@ def test_cancelled_ingest_waits_for_worker_and_cleans_up(
                 assert await connection.fetchval("SELECT count(*) FROM filing") == 0
 
     asyncio.run(scenario())
+
+
+def test_worker_failing_after_cancellation_is_logged_and_cleaned_up(
+    monkeypatch: pytest.MonkeyPatch,
+    tmp_path: Path,
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    import tempfile
+
+    from extraction import services
+
+    monkeypatch.setattr(tempfile, "tempdir", str(tmp_path))
+    started, release = Event(), Event()
+
+    def failing_validation(
+        stream: BinaryIO, destination: Path, limits: UploadSettings
+    ) -> Path:
+        """Fail archive work only after its caller has been cancelled."""
+        started.set()
+        release.wait(5)
+        raise OSError("worker failed")
+
+    monkeypatch.setattr(services, "validate_and_extract", failing_validation)
+
+    async def scenario() -> None:
+        async with database() as pool:
+            task = asyncio.create_task(
+                ExtractionService(sessions(pool), UploadSettings()).ingest_package(
+                    BytesIO(package_zip())
+                )
+            )
+            try:
+                assert await asyncio.to_thread(started.wait, 5)
+                task.cancel()
+                await asyncio.sleep(0)
+            finally:
+                release.set()
+            with pytest.raises(asyncio.CancelledError):
+                await task
+            assert not list(tmp_path.glob("clarifin-ingest-*"))
+
+    with caplog.at_level(logging.ERROR, logger="extraction.services"):
+        asyncio.run(scenario())
+
+    [record] = caplog.records
+    assert record.msg == "ingest_cancellation_failed"
+    assert record.exc_info is not None
 
 
 @pytest.mark.parametrize(

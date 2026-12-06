@@ -48,9 +48,7 @@ async def _run_blocking[**P, T](
             except asyncio.CancelledError:
                 continue
             except Exception:
-                logging.getLogger(__name__).exception(
-                    "Blocking ingest work failed during cancellation"
-                )
+                logging.getLogger(__name__).exception("ingest_cancellation_failed")
                 break
         if not work.cancelled():
             work.exception()

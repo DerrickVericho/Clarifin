@@ -219,6 +219,25 @@ def test_framework_http_errors_have_shared_shape_and_preserve_headers() -> None:
     assert b"password" not in bytes(internal.body)
 
 
+def test_http_exception_at_500_is_logged_with_a_fixed_event_name(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    with caplog.at_level(logging.ERROR, logger="shared.exceptions.exception_handlers"):
+        asyncio.run(
+            handle_http_exception(
+                Request({"type": "http"}), HTTPException(status_code=503)
+            )
+        )
+        asyncio.run(
+            handle_http_exception(
+                Request({"type": "http"}), HTTPException(status_code=404)
+            )
+        )
+
+    assert [record.msg for record in caplog.records] == ["http_exception_failure"]
+    assert caplog.records[0].exc_info is not None
+
+
 def test_request_validation_uses_shared_shape_without_echoing_input() -> None:
     async def scenario() -> HTTPResult:
         # Validation runs only after the caller is authenticated against the database.

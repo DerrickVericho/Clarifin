@@ -89,7 +89,7 @@ async def handle_http_exception(_request: Request, exc: Exception) -> JSONRespon
         str(failure.detail) if failure.status_code < 500 else "Internal server error"
     )
     if failure.status_code >= 500:
-        _logger.error("HTTP exception", exc_info=exc)
+        _logger.error("http_exception_failure", exc_info=exc)
     return error_response(
         failure.status_code,
         f"HTTP_{failure.status_code}",
