@@ -1,28 +1,32 @@
 # Frameworks
 
-Metric dictionaries in `frameworks/`. Each file says which XBRL concepts feed which report
-metrics.
+Two layers turn stored facts into report metrics. They meet on input names.
 
-**Status:** tentative. No loader reads these files yet. The meanings below are the contract
-the loader will implement; TOML itself gives these names no meaning.
+**Status:** tentative, parked. This file, its loader and engine live in `stash/` until the report uses them. The meanings below are the contract the loader implements; TOML
+itself gives these names no meaning. A file with an unknown key, a malformed concept, a
+derived value built from itself, or an entry point claimed by two mappings fails to load.
 
-## Files
+## Layers
 
-| File | Covers |
-|---|---|
-| `common.toml` | What every issuer has, whatever its sector |
-| `<sector>.toml` | What one sector adds or replaces |
+| Folder | Maps | Chosen by | Holds |
+|---|---|---|---|
+| `mappings/` | input name → XBRL concepts | the filing's entry point | `[mapping]`, `[inputs]` |
+| `frameworks/` | business rules over input names | the issuer's business (IDX-IC subindustry) | `[framework]`, `[derived]`, `[metrics]`, `[checks]` |
 
-A sector file names `common` in `extends`. Inheritance is one level: a sector never extends
-another sector. A key the sector redefines replaces the one in `common.toml`, so a metric or
-check that does not suit a sector is replaced in that sector's file.
+In each folder, `common.toml` covers every issuer and other files add or replace. A key a
+file redefines replaces the one in `common.toml`. A framework that uses an input the
+filing's mapping does not provide gets "not available" for everything built on it.
+
+A sector framework names `common` in `extends`. Inheritance is one level: a sector never
+extends another sector.
 
 ## Sections
 
 | Section | Holds | Names concepts |
 |---|---|---|
-| `[framework]` | `name`; in sector files also `extends` and `subindustries` (the IDX-IC codes covered) | no |
+| `[mapping]` | `name`; in entry-point files also `entry_point` | no |
 | `[inputs]` | Each input as a list of concepts, summed | yes, the only section |
+| `[framework]` | `name`; in sector files also `extends` and `subindustries` (the IDX-IC codes covered) | no |
 | `[derived]` | Values built by summing inputs or other derived values | no |
 | `[metrics]` | Ratios shown in a report | no |
 | `[checks]` | Accounting identities a filing must satisfy | no |

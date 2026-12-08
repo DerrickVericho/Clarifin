@@ -1,6 +1,6 @@
 # AGENTS.md — report
 
-Service 2: turns stored filings into a company report. The root `AGENTS.md` still applies;
+Turns stored filings into a company report. The root `AGENTS.md` still applies;
 this file adds what is specific here.
 
 **Status:** tentative.
@@ -9,7 +9,8 @@ this file adds what is specific here.
 
 | Document | Covers |
 |---|---|
-| `docs/FRAMEWORKS.md` | The metric dictionaries in `frameworks/` |
+| `stash/FRAMEWORKS.md` | Concept mappings and metric frameworks. Parked in `stash/` with their loader and engine; nothing outside `stash/` imports them yet |
+| `stash/` | This folder are currently inactive and draft for mapping to DB. Will be continue when need access to DB after web search done. 
 
 ## Rules
 
