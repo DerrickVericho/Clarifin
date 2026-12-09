@@ -6,7 +6,7 @@ Field names and types come from the OpenAPI schema, which FastAPI generates at r
 
 ## Conventions
 
-**Base URL.** `http://127.0.0.1:8080/api` through Nginx locally. Nginx strips `/api`, so `/api/v1/filings` reaches backend `/v1/filings`. Feature endpoints are versioned under `/v1`; `/health` and `/health/db` are not.
+**Base URL.** `http://127.0.0.1:8080/api` through Nginx locally. Nginx strips `/api`, so `/api/v1/filings` reaches backend `/v1/filings`. Feature endpoints are versioned under `/v1`; `/health`, `/health/db` and `/health/vllm` are not.
 
 ### Authentication
 
@@ -62,6 +62,7 @@ Nginx counts per caller address, before the backend. All `/api/` requests share 
 |---|---|
 | [`GET /health`](#get-health) | none |
 | [`GET /health/db`](#get-healthdb) | none |
+| [`GET /health/vllm`](#get-healthvllm) | none |
 | [`GET /v1/auth/google/login`](#get-v1authgooglelogin) | none |
 | [`GET /v1/auth/google/callback`](#get-v1authgooglecallback) | none |
 | [`POST /v1/auth/logout`](#post-v1authlogout) | session cookie + CSRF |
@@ -77,6 +78,11 @@ Nginx counts per caller address, before the backend. All `/api/` requests share 
 
 - **Auth:** none.
 - **Response:** 200 when PostgreSQL answers `SELECT 1`, 503 when it does not. This returns a readiness status, not the error envelope.
+
+### GET /health/vllm
+
+- **Auth:** none. The backend calls vLLM with its own `VLLM_API_KEY`; the caller sends nothing.
+- **Response:** `{"status": ...}`, a readiness status, not the error envelope. 200 `ok` when vLLM's `/v1/models` accepts the key and lists `VLLM_MODEL`. 503 `unavailable` when vLLM cannot be reached within 3 seconds, rejects the key or answers unreadably, and `model_missing` when it serves other models only. Checked on every call, never cached; Clarifin starts and serves everything else while vLLM is down.
 
 ### GET /v1/auth/google/login
 

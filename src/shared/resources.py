@@ -2,13 +2,18 @@
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 from fastapi import Request
 from redis.asyncio import Redis
 from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 
-from shared.config.settings import AuthSettings, RedisSettings, UploadSettings
+from shared.config.settings import (
+    AuthSettings,
+    RedisSettings,
+    UploadSettings,
+    VLLMSettings,
+)
 
 # A hung Redis must fail a cookie request quickly instead of stalling it.
 REDIS_TIMEOUT_SECONDS = 2.0
@@ -23,6 +28,7 @@ class AppResources:
     upload_limits: UploadSettings
     redis: Redis
     auth: AuthSettings
+    vllm: VLLMSettings = field(default_factory=VLLMSettings)
 
 
 def create_redis_client(settings: RedisSettings) -> Redis:

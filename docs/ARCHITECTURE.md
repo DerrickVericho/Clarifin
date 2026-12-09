@@ -6,7 +6,7 @@ How the backend is built. Callers need only [API.md](API.md); running it is in [
 
 `src/main.py` holds `create_app(settings=None)`, the composition entry point: it registers the one router from `src/router.py` and the middleware stack and manages application startup/shutdown resources. Uvicorn runs it with `main:create_app --factory`, so importing `main` reads no environment; tests call the same factory and replace `app.state.resources` with an engine bound to their temporary tables.
 
-`src/router.py` gathers every feature router under one `APIRouter(prefix="/v1")` and, with the health router, into the single `router` that `main.py` registers, so a new feature adds one line there; `/health` and `/health/db` stay unversioned because container health checks call them.
+`src/router.py` gathers every feature router under one `APIRouter(prefix="/v1")` and, with the health router, into the single `router` that `main.py` registers, so a new feature adds one line there; `/health`, `/health/db` and `/health/vllm` stay unversioned because container health checks call them.
 
 The lifespan stores one frozen `AppResources` (engine, session factory, upload limits, Redis client, auth settings) on `app.state.resources` and clears it at shutdown; `shared.resources.get_resources` is the only reader of `app.state` and returns nothing outside that lifetime.
 
@@ -82,7 +82,7 @@ The one configuration call in `main.py` installs handlers for application errors
 | `auth/dependencies.py` | Read `X-API-Key` or the `clarifin_session` cookie (and refuse a bearer header), apply the one-credential rule and the CSRF guard, resolve the caller to a `Principal` through `auth/services.py`, and refuse callers whose role is not allowed. `auth/repositories.py` holds the `api_key`, `app_user` and `user_session` SQL, `auth/cli.py` the terminal commands, `auth/errors.py` the 401, 403 and 503 classes. |
 | `auth/router.py`, `auth/google.py` | Serve login, callback, logout and `/me`. Only `google.py` imports Authlib; it turns Google's callback into a `GoogleIdentity`, and tests replace that one step through the `google_verifier` dependency. |
 | `shared/resources.py` | Define `AppResources` and `get_resources`, the one typed reader of `app.state`. |
-| `shared/health.py` | Serve `/health` and `/health/db`; readiness reads the engine through `get_resources`. |
+| `shared/health.py` | Serve `/health`, `/health/db` and `/health/vllm`; readiness reads the engine and the vLLM settings through `get_resources`. |
 | `router.py` | Inject the application resources, validate the multipart request shape, build `ExtractionService`, call the service once, and serialize the result; the only Extraction module that touches HTTP. |
 | `shared/exceptions/exception_handlers.py` | Configure the three exception layers and request validation; hold the shared public JSON response models, serializer and the logged application-error response. |
 | `shared/exceptions/errors.py` | Define the `AppException` base (code, status, safe message) and `UploadLimitException`, raised by both the body-limit middleware and ZIP validation. |

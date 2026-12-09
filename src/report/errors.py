@@ -36,7 +36,7 @@ class NoAnnualFilingException(AppException):
 
 
 class LLMUnavailableException(AppException):
-    """The language model is unconfigured, unreachable, or answered unusably."""
+    """The language model is unreachable or answered unusably."""
 
     code = "LLM_UNAVAILABLE"
     status_code = 503

@@ -153,6 +153,18 @@ class TelemetrySettings(_EnvSettings):
     otel_exporter_otlp_endpoint: str | None = None
 
 
+class VLLMSettings(_EnvSettings):
+    """The local vLLM server's OpenAI-compatible endpoint and the model alias it serves."""
+
+    # Compose passes an unset variable through as "", which must fall back to the default.
+    model_config = SettingsConfigDict(env_ignore_empty=True)
+
+    vllm_base_url: HttpUrl = HttpUrl("http://127.0.0.1:8000/v1")
+    vllm_model: str = "chat"
+    vllm_api_key: SecretStr = SecretStr("EMPTY")
+    vllm_timeout_seconds: PositiveFloat = 60.0
+
+
 class Settings(BaseModel):
     """Every settings group, read together and validated across groups."""
 
@@ -162,6 +174,7 @@ class Settings(BaseModel):
     auth: AuthSettings = Field(default_factory=AuthSettings)
     upload: UploadSettings = Field(default_factory=UploadSettings)
     telemetry: TelemetrySettings = Field(default_factory=TelemetrySettings)
+    vllm: VLLMSettings = Field(default_factory=VLLMSettings)
 
     @model_validator(mode="after")
     def _reject_default_password_in_prod(self) -> Settings:
