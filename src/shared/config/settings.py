@@ -5,25 +5,24 @@ from __future__ import annotations
 import secrets
 import tomllib
 from functools import lru_cache
-from pathlib import Path
 from typing import Literal
-from urllib.parse import quote, unquote, urlsplit
+from urllib.parse import unquote, urlsplit
 
 from pydantic import (
     BaseModel,
     DirectoryPath,
     Field,
     HttpUrl,
-    NonNegativeInt,
-    PositiveFloat,
     PositiveInt,
     SecretStr,
     model_validator,
 )
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import SettingsConfigDict
 
-# Anchored to the repository root so the working directory never decides whether it loads.
-ENV_FILE = Path(__file__).resolve().parents[3] / ".env"
+from shared.config.db import DatabaseSettings
+from shared.config.env import ENV_FILE, EnvSettings
+from shared.config.llm import LLMSettings
+
 PYPROJECT = ENV_FILE.parent / "pyproject.toml"
 
 # No default password is allowed to PROD
@@ -37,65 +36,20 @@ def _project_version() -> str:
         return str(tomllib.load(file)["project"]["version"])
 
 
-class _EnvSettings(BaseSettings):
-    """Shared `.env` loading for every settings group; declares no fields."""
-
-    model_config = SettingsConfigDict(
-        env_file=ENV_FILE, env_file_encoding="utf-8", extra="ignore"
-    )
-
-
-class AppSettings(_EnvSettings):
+class AppSettings(EnvSettings):
     """Application-wide runtime settings."""
 
     app_env: Literal["DEV", "PROD"] = "DEV"
     app_version: str = Field(default_factory=_project_version)
 
 
-class DatabaseSettings(_EnvSettings):
-    """PostgreSQL connection and pool settings."""
-
-    database_url: SecretStr | None = None
-    postgres_user: str = "clarifin"
-    postgres_password: SecretStr = SecretStr("clarifin")
-    postgres_host: str = "127.0.0.1"
-    postgres_port: int = 5432
-    postgres_db: str = "clarifin"
-
-    db_pool_min_size: NonNegativeInt = 0
-    db_pool_max_size: PositiveInt = 5
-    db_connect_timeout_seconds: PositiveFloat = 5.0
-
-    @model_validator(mode="after")
-    def _reject_inverted_pool_bounds(self) -> DatabaseSettings:
-        """Reject a connection pool whose maximum is below its minimum."""
-        if self.db_pool_max_size < self.db_pool_min_size:
-            raise ValueError("DB_POOL_MAX_SIZE must be at least DB_POOL_MIN_SIZE")
-        return self
-
-    @property
-    def database_dsn(self) -> str:
-        """`DATABASE_URL` when set, else a DSN built from the `POSTGRES_*` variables."""
-        if self.database_url:
-            return self.database_url.get_secret_value()
-
-        user = quote(self.postgres_user, safe="")
-        password = quote(self.postgres_password.get_secret_value(), safe="")
-        database = quote(self.postgres_db, safe="")
-
-        return (
-            f"postgresql://{user}:{password}"
-            f"@{self.postgres_host}:{self.postgres_port}/{database}"
-        )
-
-
-class RedisSettings(_EnvSettings):
+class RedisSettings(EnvSettings):
     """Redis connection that holds which browser sessions are active."""
 
     redis_url: SecretStr = SecretStr("redis://:clarifin@127.0.0.1:6379/0")
 
 
-class AuthSettings(_EnvSettings):
+class AuthSettings(EnvSettings):
     """Google sign-in and the browser session cookie it starts."""
 
     # Compose passes an unset variable through as "", which must mean "not configured".
@@ -123,7 +77,7 @@ class AuthSettings(_EnvSettings):
         return f"{parts.scheme}://{parts.netloc}"
 
 
-class UploadSettings(_EnvSettings):
+class UploadSettings(EnvSettings):
     """Resource ceilings applied before and during ZIP extraction."""
 
     upload_max_bytes: PositiveInt = 25 * 1024 * 1024
@@ -132,7 +86,7 @@ class UploadSettings(_EnvSettings):
     upload_max_files: PositiveInt = 200
 
 
-class IngestSettings(_EnvSettings):
+class IngestSettings(EnvSettings):
     """The folder watcher's server address, API key and folder; not part of `Settings`."""
 
     # An empty INGEST_WATCH_DIR must fail, not read as the working directory.
@@ -144,25 +98,13 @@ class IngestSettings(_EnvSettings):
     ingest_poll_seconds: PositiveInt = 5
 
 
-class TelemetrySettings(_EnvSettings):
+class TelemetrySettings(EnvSettings):
     """Where metrics are exported; no endpoint means no export."""
 
     # Compose passes an unset variable through as "", which must mean "not configured".
     model_config = SettingsConfigDict(env_ignore_empty=True)
 
     otel_exporter_otlp_endpoint: str | None = None
-
-
-class VLLMSettings(_EnvSettings):
-    """The local vLLM server's OpenAI-compatible endpoint and the model alias it serves."""
-
-    # Compose passes an unset variable through as "", which must fall back to the default.
-    model_config = SettingsConfigDict(env_ignore_empty=True)
-
-    vllm_base_url: HttpUrl = HttpUrl("http://127.0.0.1:8000/v1")
-    vllm_model: str = "chat"
-    vllm_api_key: SecretStr = SecretStr("EMPTY")
-    vllm_timeout_seconds: PositiveFloat = 60.0
 
 
 class Settings(BaseModel):
@@ -174,7 +116,7 @@ class Settings(BaseModel):
     auth: AuthSettings = Field(default_factory=AuthSettings)
     upload: UploadSettings = Field(default_factory=UploadSettings)
     telemetry: TelemetrySettings = Field(default_factory=TelemetrySettings)
-    vllm: VLLMSettings = Field(default_factory=VLLMSettings)
+    llm: LLMSettings = Field(default_factory=LLMSettings)
 
     @model_validator(mode="after")
     def _reject_default_password_in_prod(self) -> Settings:

@@ -8,7 +8,7 @@ from dataclasses import replace
 import httpx2
 from pydantic import HttpUrl, SecretStr
 
-from shared.config.settings import VLLMSettings
+from shared.config.llm import LLMSettings, VLLMSettings
 from shared.health import VLLMStatus, vllm_status
 from shared.resources import AppResources
 from tests.extraction.test_ingest import application, database, request
@@ -82,7 +82,8 @@ def test_endpoint_answers_503_with_status_and_no_auth() -> None:
             app = application(engine)
             resources: AppResources = app.state.resources
             app.state.resources = replace(
-                resources, vllm=VLLMSettings(vllm_base_url=CLOSED_URL)
+                resources,
+                llm=LLMSettings(vllm=VLLMSettings(vllm_base_url=CLOSED_URL)),
             )
 
             result = await request(

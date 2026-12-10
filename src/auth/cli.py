@@ -13,8 +13,8 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from auth.records import AccessRole
 from auth.services import ApiKeyService, UserService
-from shared.config.db import create_database_engine
-from shared.config.settings import DatabaseSettings, RedisSettings
+from shared.config.db import DatabaseSettings, create_database_engine
+from shared.config.settings import RedisSettings
 from shared.exceptions.errors import AppException
 from shared.resources import create_redis_client
 

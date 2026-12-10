@@ -2,7 +2,8 @@
 
 import pytest
 
-from shared.config.settings import Settings, VLLMSettings
+from shared.config.llm import VLLMSettings
+from shared.config.settings import Settings
 
 
 def test_vllm_settings_default_to_local_server_and_chat_alias() -> None:
@@ -30,4 +31,4 @@ def test_empty_model_falls_back_to_chat(monkeypatch: pytest.MonkeyPatch) -> None
 
 
 def test_settings_carry_vllm_group() -> None:
-    assert isinstance(Settings().vllm, VLLMSettings)
+    assert isinstance(Settings().llm.vllm, VLLMSettings)

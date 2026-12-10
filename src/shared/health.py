@@ -11,7 +11,7 @@ from pydantic import BaseModel, ValidationError
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
-from shared.config.settings import VLLMSettings
+from shared.config.llm import VLLMSettings
 from shared.resources import get_resources
 
 # A readiness probe must answer fast even when vLLM hangs mid cold start.
@@ -59,7 +59,7 @@ async def vllm_health(request: Request) -> JSONResponse:
     if resources is None:
         return JSONResponse(status_code=503, content={"status": "unavailable"})
 
-    status = await vllm_status(resources.vllm)
+    status = await vllm_status(resources.llm.vllm)
 
     return JSONResponse(
         status_code=200 if status == "ok" else 503, content={"status": status}
