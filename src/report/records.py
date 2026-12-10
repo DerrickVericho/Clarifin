@@ -20,10 +20,19 @@ class IssuerCandidate:
     score: float
 
 
+@dataclass(frozen=True, order=True)
+class Period:
+    """One filed reporting period; quarter 4 is the annual filing."""
+
+    fiscal_year: int
+    quarter: int
+
+
 @dataclass(frozen=True)
 class YearPlan:
-    """Requested fiscal years split into those with an annual filing and those without."""
+    """Requested fiscal years split by annual filing, plus any newer interim period."""
 
     fiscal_years: tuple[int, ...]
     available: tuple[int, ...]
     missing: tuple[int, ...]
+    latest_interim: Period | None

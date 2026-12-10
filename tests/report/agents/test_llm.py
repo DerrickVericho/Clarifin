@@ -9,8 +9,8 @@ from langchain_core.messages import HumanMessage
 from langchain_core.tools import StructuredTool
 from pydantic import SecretStr
 
+from report.agents.llm import complete_with_tools, create_llm_client
 from report.errors import LLMUnavailableException
-from report.llm import complete_with_tools, create_llm_client
 from report.schemas import RequestIntent, SearchIssuersArgs
 from shared.config.llm import GeminiSettings, LLMSettings, VLLMSettings
 

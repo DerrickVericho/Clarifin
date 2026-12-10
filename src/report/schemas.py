@@ -6,6 +6,8 @@ from typing import Literal
 
 from pydantic import BaseModel, Field, model_validator
 
+from report.records import Period
+
 IntentStatus = Literal["resolved", "ambiguous", "not_found", "not_a_report"]
 
 
@@ -49,10 +51,11 @@ class ResolveRequestBody(BaseModel):
 
 
 class ResolvedRequest(BaseModel):
-    """A report request bound to one stored issuer and concrete fiscal years."""
+    """A report request bound to one stored issuer, concrete fiscal years and any newer interim."""
 
     ticker: str
     entity_name: str
     fiscal_years: list[int]
     available_fiscal_years: list[int]
     missing_fiscal_years: list[int]
+    latest_interim: Period | None

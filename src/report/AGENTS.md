@@ -20,3 +20,6 @@ this file adds what is specific here.
    or found on the web with its site and access date.
 3. **Report code stays in this feature.** A capability moves to its own package only when a
    second feature uses it. Imports run feature → capability package → `shared`, never back.
+4. **LLM code lives in `agents/`.** Model clients, agents, prompts and the tools they call go
+   there; plain search, repositories and period logic stay at the package root. Tools share one
+   `agents/tools.py` until a second tool arrives, then they get an `agents/tools/` folder.
