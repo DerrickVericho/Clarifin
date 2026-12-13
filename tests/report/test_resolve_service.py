@@ -13,7 +13,7 @@ from report.errors import (
     LLMUnavailableException,
     NotAReportRequestException,
 )
-from report.schemas import RequestIntent, ResolvedRequest
+from report.schemas import LastYears, RequestIntent, ResolvedRequest
 from report.services import ReportRequestService
 from shared.exceptions.errors import AppException
 from tests.extraction.test_ingest import database, raw_connection, sessions
@@ -48,7 +48,9 @@ def resolve(
 def test_resolved_request_returns_years() -> None:
     async def script(tool: BaseTool) -> RequestIntent:
         await tool.ainvoke({"query": "bank mandri"})
-        return RequestIntent(status="resolved", ticker="BMRI", years_count=2)
+        return RequestIntent(
+            status="resolved", ticker="BMRI", span=LastYears(years_count=2)
+        )
 
     assert resolve(fake_agent(script)) == ResolvedRequest(
         ticker="BMRI",

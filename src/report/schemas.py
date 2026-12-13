@@ -4,11 +4,35 @@ from __future__ import annotations
 
 from typing import Literal
 
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 from report.records import Period
 
 IntentStatus = Literal["resolved", "ambiguous", "not_found", "not_a_report"]
+
+
+class LastYears(BaseModel):
+    """A number of most recent years, as in "the last 5 years"."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    years_count: int = Field(ge=1, le=10)
+
+
+class YearRange(BaseModel):
+    """First and last calendar year, both written by the user, as in "2021 to 2024"."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    start_year: int
+    end_year: int
+
+    @model_validator(mode="after")
+    def _reject_reversed_range(self) -> YearRange:
+        """Reject a range that ends before it starts."""
+        if self.start_year > self.end_year:
+            raise ValueError("start_year must not be after end_year")
+        return self
 
 
 class RequestIntent(BaseModel):
@@ -16,25 +40,17 @@ class RequestIntent(BaseModel):
 
     status: IntentStatus
     ticker: str | None = None
-    years_count: int | None = Field(default=None, ge=1, le=10)
-    start_year: int | None = None
-    end_year: int | None = None
+    # One field, not three: small models fill every field they see, so a count beside a
+    # range came back with both set and the whole answer was refused.
+    span: LastYears | YearRange | None = Field(
+        default=None, description="null when the user states no years"
+    )
 
     @model_validator(mode="after")
-    def _reject_inconsistent_intent(self) -> RequestIntent:
-        """Reject a resolved intent without ticker or a span given two ways or half-given."""
+    def _reject_missing_ticker(self) -> RequestIntent:
+        """Reject a resolved intent that names no ticker."""
         if self.status == "resolved" and not self.ticker:
             raise ValueError("a resolved intent needs a ticker")
-
-        if (self.start_year is None) != (self.end_year is None):
-            raise ValueError("start_year and end_year must be given together")
-
-        if self.start_year is not None and self.end_year is not None:
-            if self.start_year > self.end_year:
-                raise ValueError("start_year must not be after end_year")
-            if self.years_count is not None:
-                raise ValueError("give either years_count or a year range, not both")
-
         return self
 
 

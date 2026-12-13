@@ -6,11 +6,12 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.tools import BaseTool
 from langchain_openai import ChatOpenAI
 
-from report.agents.llm import complete_with_tools
+from report.agents.llm import LLMProvider, complete_with_tools
 from report.schemas import RequestIntent
 
 IntentAgent = Callable[[str, BaseTool], Awaitable[RequestIntent]]
 
+INTENT_PROVIDER: LLMProvider = "vllm"
 MAX_TOOL_ROUNDS = 3
 SYSTEM_PROMPT = """\
 You read a report request and identify one listed company and the span of years asked for.
@@ -22,8 +23,8 @@ full company name.
 - Answer "ambiguous" when several candidates are equally plausible.
 - Answer "not_found" when no search returns a fitting candidate.
 - Answer "not_a_report" when the text does not ask for a company report.
-- Fill years_count, or start_year and end_year, only when the user states a span; \
-otherwise leave them empty.
+- Fill span only when the user states years: years_count for a number of years, or \
+start_year and end_year when the user writes both; otherwise leave it null.
 """
 
 

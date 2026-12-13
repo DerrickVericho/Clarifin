@@ -1,7 +1,73 @@
-import logging
+"""HTTP endpoint that turns a free-text report request into a PDF."""
 
-from fastapi import APIRouter
+from __future__ import annotations
 
-_logger = logging.getLogger(__name__)
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Response
+
+from auth.dependencies import require_role
+from auth.records import AccessRole, Principal
+from report.agents.intent import INTENT_PROVIDER, IntentAgent, llm_intent_agent
+from report.agents.llm import create_llm_client
+from report.errors import ReportUnavailableException
+from report.pdf import render_placeholder, report_filename
+from report.schemas import ResolveRequestBody
+from report.services import ReportRequestService
+from shared.exceptions.exception_handlers import ExceptionResponse
+from shared.resources import AppResources, get_resources
 
 router = APIRouter(prefix="/report", tags=["report"])
+
+
+def get_intent_agent(
+    resources: Annotated[AppResources | None, Depends(get_resources)],
+) -> IntentAgent:
+    """Build the intent agent on the configured model for this request."""
+    if resources is None:
+        raise ReportUnavailableException()
+
+    # LangChain shares one cached HTTP client across models, so nothing is closed here.
+    return llm_intent_agent(create_llm_client(INTENT_PROVIDER, resources.llm))
+
+
+@router.post(
+    "",
+    response_class=Response,
+    responses={
+        200: {
+            "description": "The report as a PDF download",
+            "content": {
+                "application/pdf": {"schema": {"type": "string", "format": "binary"}}
+            },
+        },
+        401: {"model": ExceptionResponse},
+        403: {"model": ExceptionResponse},
+        404: {"model": ExceptionResponse},
+        409: {"model": ExceptionResponse},
+        422: {"model": ExceptionResponse},
+        503: {"model": ExceptionResponse},
+    },
+)
+async def create_report(
+    body: ResolveRequestBody,
+    resources: Annotated[AppResources | None, Depends(get_resources)],
+    agent: Annotated[IntentAgent, Depends(get_intent_agent)],
+    _caller: Annotated[
+        Principal,
+        Depends(require_role(AccessRole.ADMIN, AccessRole.USER, session_only=True)),
+    ],
+) -> Response:
+    """Resolve the request against stored filings and answer with its report PDF."""
+    if resources is None:
+        raise ReportUnavailableException()
+
+    resolved = await ReportRequestService(resources.sessions).resolve(body.text, agent)
+
+    return Response(
+        render_placeholder(resolved),
+        media_type="application/pdf",
+        headers={
+            "Content-Disposition": f'attachment; filename="{report_filename(resolved)}"'
+        },
+    )

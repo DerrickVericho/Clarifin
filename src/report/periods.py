@@ -4,7 +4,7 @@ from collections.abc import Sequence
 
 from report.errors import NoAnnualFilingException
 from report.records import Period, YearPlan
-from report.schemas import RequestIntent
+from report.schemas import LastYears, RequestIntent, YearRange
 
 DEFAULT_YEARS = 5
 ANNUAL_QUARTER = 4
@@ -18,11 +18,13 @@ def plan_years(intent: RequestIntent, periods: Sequence[Period]) -> YearPlan:
         latest if latest is not None and latest.quarter < ANNUAL_QUARTER else None
     )
 
-    if intent.start_year is not None and intent.end_year is not None:
-        first, last = intent.start_year, intent.end_year
+    span = intent.span
+    if isinstance(span, YearRange):
+        first, last = span.start_year, span.end_year
     elif annual:
         last = max(annual)
-        first = last - (intent.years_count or DEFAULT_YEARS) + 1
+        count = span.years_count if isinstance(span, LastYears) else DEFAULT_YEARS
+        first = last - count + 1
     elif latest_interim is not None:
         raise NoAnnualFilingException(
             f"The issuer has interim filings only, up to {latest_interim.fiscal_year} "

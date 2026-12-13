@@ -41,3 +41,11 @@ class LLMUnavailableException(AppException):
     code = "LLM_UNAVAILABLE"
     status_code = 503
     default_message = "The language model is unavailable"
+
+
+class ReportUnavailableException(AppException):
+    """The report path cannot reach a required infrastructure resource."""
+
+    code = "SERVICE_UNAVAILABLE"
+    status_code = 503
+    default_message = "Report generation is temporarily unavailable"
