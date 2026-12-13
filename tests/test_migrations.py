@@ -14,8 +14,7 @@ from alembic.migration import MigrationContext
 from sqlalchemy import inspect
 from sqlalchemy.engine import Connection, make_url
 
-from shared.config.db import create_database_engine
-from shared.config.settings import DatabaseSettings
+from shared.config.db import DatabaseSettings, create_database_engine
 from shared.models import api_key, financial_report, user  # noqa: F401  registers
 from shared.models.base import Base
 

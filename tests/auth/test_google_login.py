@@ -26,6 +26,7 @@ from auth.google import GoogleVerifier
 from auth.records import AccessRole, GoogleIdentity, Principal
 from auth.router import google_verifier
 from auth.services import SessionService, UserService, hash_secret, session_key
+from router import router as api_router
 from shared.config.settings import AuthSettings, RedisSettings
 from shared.resources import AppResources, create_redis_client
 from tests.extraction.test_ingest import (
@@ -473,6 +474,19 @@ def test_cookie_writes_need_the_csrf_guard(
     assert result.status == status
     if status == 403:
         assert json.loads(result.body)["error"]["code"] == "CSRF_REJECTED"
+
+
+@pytest.mark.parametrize("path", ["/v1/report", "/v1/filings", "/v1/auth/logout"])
+def test_openapi_lets_swagger_send_the_csrf_header(path: str) -> None:
+    app = FastAPI()
+    app.include_router(api_router)
+
+    schema = app.openapi()
+
+    schemes = schema["components"]["securitySchemes"]
+    assert schemes["CSRFHeader"]["name"] == "X-Clarifin-CSRF"
+    assert schemes["APIKeyHeader"]["name"] == "X-API-Key"
+    assert {"CSRFHeader": []} in schema["paths"][path]["post"]["security"]
 
 
 def test_csrf_origin_fallback_refuses_when_no_origin_is_configured() -> None:

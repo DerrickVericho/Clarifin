@@ -6,6 +6,7 @@ from zipfile import ZipFile
 
 import pytest
 
+from shared.config.llm import GeminiSettings, VLLMSettings
 from shared.config.settings import (
     AppSettings,
     AuthSettings,
@@ -17,10 +18,19 @@ from shared.config.settings import (
 
 @pytest.fixture(autouse=True)
 def hermetic_settings(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keep app, upload and telemetry settings at their defaults whatever the shell says."""
+    """Keep app, upload, telemetry and LLM settings at their defaults whatever the shell says."""
     for name in list(os.environ):
         if name in ("APP_ENV", "APP_VERSION") or name.startswith(
-            ("UPLOAD_MAX_", "OTEL_", "GOOGLE_", "OAUTH_", "SESSION_", "INGEST_")
+            (
+                "UPLOAD_MAX_",
+                "OTEL_",
+                "GOOGLE_",
+                "OAUTH_",
+                "SESSION_",
+                "INGEST_",
+                "VLLM_",
+                "GEMINI_",
+            )
         ):
             monkeypatch.delenv(name)
 
@@ -31,6 +41,8 @@ def hermetic_settings(monkeypatch: pytest.MonkeyPatch) -> None:
         IngestSettings,
         UploadSettings,
         TelemetrySettings,
+        VLLMSettings,
+        GeminiSettings,
     ):
         monkeypatch.setitem(group.model_config, "env_file", None)
 

@@ -67,10 +67,20 @@ services:
       UPLOAD_MAX_FILES: ${UPLOAD_MAX_FILES:-200}
       # Empty disables metric export; the app runs the same without the observability stack.
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      # The vLLM project's container, reached over its `llm` network.
+      VLLM_BASE_URL: http://vllm:8000/v1
+      VLLM_MODEL: ${VLLM_MODEL:-}
+      VLLM_API_KEY: ${VLLM_API_KEY:-}
+      VLLM_TIMEOUT_SECONDS: ${VLLM_TIMEOUT_SECONDS:-60}
+      # Optional second provider; an empty key leaves Gemini unconfigured.
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-}
+      GEMINI_TIMEOUT_SECONDS: ${GEMINI_TIMEOUT_SECONDS:-60}
 
     networks:
       - edge
       - clarifin
+      - llm
 
     depends_on:
       db:
@@ -190,3 +200,7 @@ networks:
 
   clarifin:
     name: clarifin
+
+  llm:
+    name: llm
+    external: true

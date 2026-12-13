@@ -1,0 +1,17 @@
+[mapping]
+name = "bank"
+entry_point = "4"
+
+[inputs]
+loans = ["LoansThirdParties", "LoansRelatedParties?"]
+loan_allowance = ["AllowanceForImpairmentLossesForLoans"]
+current_accounts = ["CurrentAccountsThirdParties", "CurrentAccountsRelatedParties?"]
+savings = ["SavingsThirdParties", "SavingsRelatedParties?"]
+time_deposits = ["TimeDepositsThirdParties", "TimeDepositsRelatedParties?"]
+sharia_deposits = ["ShariaDeposits?"]
+temporary_syirkah_funds = ["TemporarySyirkahFunds?"]
+
+interest_income = ["InterestIncome"]
+interest_expense = ["InterestExpenses"]
+impairment_expense = ["-RecoveryOfImpairmentLossesOfFinancialAssets"]
+operating_expenses = ["GeneralAndAdministrativeExpenses", "OtherOperatingExpenses?"]

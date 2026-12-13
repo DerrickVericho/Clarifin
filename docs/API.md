@@ -6,7 +6,7 @@ Field names and types come from the OpenAPI schema, which FastAPI generates at r
 
 ## Conventions
 
-**Base URL.** `http://127.0.0.1:8080/api` through Nginx locally. Nginx strips `/api`, so `/api/v1/filings` reaches backend `/v1/filings`. Feature endpoints are versioned under `/v1`; `/health` and `/health/db` are not.
+**Base URL.** `http://127.0.0.1:8080/api` through Nginx locally. Nginx strips `/api`, so `/api/v1/filings` reaches backend `/v1/filings`. Feature endpoints are versioned under `/v1`; `/health`, `/health/db` and `/health/vllm` are not.
 
 ### Authentication
 
@@ -19,13 +19,15 @@ A protected endpoint takes exactly one credential:
 
 | Role | May |
 |---|---|
-| `user` | sign in; may not upload (reading reports is its future use) |
+| `user` | sign in and request reports; may not upload |
 | `uploader` | upload filings |
-| `admin` | upload filings and, later, administrative endpoints |
+| `admin` | upload filings, request reports and, later, administrative endpoints |
 
 ### CSRF guard
 
 A cookie-authenticated request that is not `GET` or `HEAD` must send `X-Clarifin-CSRF: 1` and come from the app's own origin: `Sec-Fetch-Site: same-origin`, or, when the browser sends no Fetch Metadata, an `Origin` equal to the scheme and host of `GOOGLE_REDIRECT_URI` (with that unset, the fallback refuses every request). API-key requests skip the guard. There is no CORS, so the frontend must be served from the same origin as the API (Nginx `/`).
+
+To try a write in Swagger with a session, sign in at `/api/v1/auth/google/login`, open `/api/docs` on the same host, and enter `1` for `CSRFHeader` under Authorize. Leave `X-API-Key` empty there: a key and a cookie together answer 401 on endpoints that accept both.
 
 ### Errors
 
@@ -62,11 +64,13 @@ Nginx counts per caller address, before the backend. All `/api/` requests share 
 |---|---|
 | [`GET /health`](#get-health) | none |
 | [`GET /health/db`](#get-healthdb) | none |
+| [`GET /health/vllm`](#get-healthvllm) | none |
 | [`GET /v1/auth/google/login`](#get-v1authgooglelogin) | none |
 | [`GET /v1/auth/google/callback`](#get-v1authgooglecallback) | none |
 | [`POST /v1/auth/logout`](#post-v1authlogout) | session cookie + CSRF |
 | [`GET /v1/auth/me`](#get-v1authme) | session cookie only |
 | [`POST /v1/filings`](#post-v1filings) | `uploader` or `admin`: key, or cookie + CSRF |
+| [`POST /v1/report`](#post-v1report) | `user` or `admin`: session cookie + CSRF only |
 
 ### GET /health
 
@@ -77,6 +81,11 @@ Nginx counts per caller address, before the backend. All `/api/` requests share 
 
 - **Auth:** none.
 - **Response:** 200 when PostgreSQL answers `SELECT 1`, 503 when it does not. This returns a readiness status, not the error envelope.
+
+### GET /health/vllm
+
+- **Auth:** none. The backend calls vLLM with its own `VLLM_API_KEY`; the caller sends nothing.
+- **Response:** `{"status": ...}`, a readiness status, not the error envelope. 200 `ok` when vLLM's `/v1/models` accepts the key and lists `VLLM_MODEL`. 503 `unavailable` when vLLM cannot be reached within 3 seconds, rejects the key or answers unreadably, and `model_missing` when it serves other models only. Checked on every call, never cached; Clarifin starts and serves everything else while vLLM is down.
 
 ### GET /v1/auth/google/login
 
@@ -144,3 +153,33 @@ Uploads one issuer's IDX `inlineXBRL.zip` and answers after the database commits
   | 500 | `INGEST_FAILED` | Any other failure, including other OS or database errors |
 
 Bulk uploads and background jobs are outside this endpoint's contract.
+
+### POST /v1/report
+
+Answers a free-text report request with a PDF. **The PDF is a placeholder for now:** one page with the issuer, the requested years, and which of them are available or missing; it holds no figures or analysis yet.
+
+The request is resolved first: it reads which issuer and which fiscal years a free-text report request asks for. A language model reads the sentence and may only pick an issuer that the issuer search returned from stored filings; the years are computed in code from those filings, never by the model.
+
+- **Auth:** `user` or `admin`, by session cookie with the CSRF guard only: a signed-in person must make the request. An API key answers 401, an `uploader` session 403.
+- **Request:** JSON `{"text": "..."}`, 1–500 characters.
+
+  From the signed-in app's own page (for example the browser console on `http://localhost:8080`):
+
+  ```js
+  const response = await fetch("/api/v1/report", {method: "POST", headers: {"Content-Type": "application/json", "X-Clarifin-CSRF": "1"}, body: JSON.stringify({text: "Buat report untuk bank mandiri selama 5 tahun"})})
+  window.open(URL.createObjectURL(await response.blob()))
+  ```
+
+- **Response:** 200 `application/pdf`, sent as a download named `<TICKER>_<first year>-<last year>.pdf`. An explicit range is used as given; otherwise the years are the stated count (default 5) ending at the latest annual (Q4) filing. Years without an annual filing are listed in the PDF as missing, not answered as an error. A filing newer than the latest annual one (for example 2026 Q3 after FY2025) is named as the latest interim and never counts as a full year. Errors are JSON, so check the status before reading the body as a file.
+
+- **Errors** (besides the shared codes above):
+
+  | Status | Code | Meaning |
+  |---|---|---|
+  | 404 | `ISSUER_NOT_FOUND` | No stored issuer matches; upload its filing first |
+  | 409 | `AMBIGUOUS_ISSUER` | Several issuers match; the message lists `TICKER — name` for each |
+  | 422 | `NOT_A_REPORT_REQUEST` | The text does not ask for a company report |
+  | 422 | `NO_ANNUAL_FILING` | No year range was given and the issuer has no annual filing to count back from |
+  | 422 | `REQUEST_VALIDATION_ERROR` | Missing, empty or over-long `text` |
+  | 503 | `LLM_UNAVAILABLE` | The model is unreachable, answered in the wrong shape, kept calling tools, or chose an issuer the search never returned |
+  | 503 | `SERVICE_UNAVAILABLE` | The application's resources are not ready |

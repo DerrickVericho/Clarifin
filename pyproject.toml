@@ -20,6 +20,8 @@ dependencies = [
     "itsdangerous>=2.2.0",
     "redis>=8.1.0",
     "httpx2>=2.16.0",
+    "openai>=3.66.0",
+    "langchain-openai>=1.8.8",
 ]
 
 [dependency-groups]

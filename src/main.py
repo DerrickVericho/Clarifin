@@ -42,6 +42,7 @@ def create_app(
             upload_limits=config.upload,
             redis=redis,
             auth=config.auth,
+            llm=config.llm,
         )
         try:
             yield

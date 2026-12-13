@@ -37,7 +37,7 @@ Code lives in `src/shared/telemetry/`: `logging.py` for the JSON log format and 
 
 | Metric | Type | Attributes | Recorded |
 |---|---|---|---|
-| `http.server.request.duration` | Histogram, `s` | `http.route`, `http.request.method`, `http.response.status_code`, `url.scheme`, `network.protocol.version` | Every request except `/health` and `/health/db` |
+| `http.server.request.duration` | Histogram, `s` | `http.route`, `http.request.method`, `http.response.status_code`, `url.scheme`, `network.protocol.version` | Every request except the `/health` routes |
 | `http.server.active_requests` | UpDownCounter | `http.request.method`, `url.scheme` | Every request except the health checks |
 | `http.server.request.body.size`, `http.server.response.body.size` | Histogram, `By` | As `http.server.request.duration` | When the message declares `Content-Length` |
 

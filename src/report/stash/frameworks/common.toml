@@ -1,0 +1,14 @@
+[framework]
+name = "common"
+
+[metrics]
+roe = { label = "Return on equity", num = "net_profit_parent", den = "equity_parent", annualize = true, average = "den" }
+roa = { label = "Return on assets", num = "net_profit", den = "total_assets", annualize = true, average = "den" }
+equity_to_assets = { label = "Equity to assets", num = "total_equity", den = "total_assets" }
+effective_tax_rate = { label = "Effective tax rate", num = "tax_expense", den = "pretax_profit" }
+
+[checks]
+balance_sheet = { left = ["total_assets"], right = ["total_liabilities", "total_equity"] }
+profit_after_tax = { left = ["profit_continuing"], right = ["pretax_profit", "-tax_expense"] }
+profit_split = { left = ["net_profit"], right = ["net_profit_parent", "net_profit_nci"] }
+cash_flow = { left = ["net_change_in_cash"], right = ["cfo", "cfi", "cff"] }

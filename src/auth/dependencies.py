@@ -41,6 +41,13 @@ SESSION_COOKIE = APIKeyCookie(
     description="Browser session set by Google sign-in. Writes also need "
     "`X-Clarifin-CSRF: 1` from the app's own origin.",
 )
+# Named explicitly: the default name is the class, which X-API-Key already uses.
+CSRF_TOKEN = APIKeyHeader(
+    name=CSRF_HEADER,
+    scheme_name="CSRFHeader",
+    auto_error=False,
+    description="Enter `1`. Needed for writes made with the session cookie.",
+)
 BEARER = HTTPBearer(
     auto_error=False,
     description="Not accepted; any bearer token is rejected.",
@@ -69,6 +76,7 @@ def session_service(resources: AppResources) -> SessionService:
 def require_session_token(
     request: Request,
     token: Annotated[str | None, Security(SESSION_COOKIE)],
+    csrf: Annotated[str | None, Security(CSRF_TOKEN)],
     resources: Annotated[AppResources, Depends(require_resources)],
 ) -> str:
     """Return the session cookie, refusing a cookie-borne write from another site."""
@@ -76,7 +84,7 @@ def require_session_token(
         raise UnauthenticatedException()
 
     if request.method not in SAFE_METHODS and not _passes_csrf_guard(
-        request, resources.auth.app_origin
+        request, csrf, resources.auth.app_origin
     ):
         raise CsrfRejectedException()
 
@@ -95,6 +103,7 @@ async def get_current_principal(
     request: Request,
     api_key: Annotated[str | None, Security(API_KEY_HEADER)],
     session_token: Annotated[str | None, Security(SESSION_COOKIE)],
+    csrf: Annotated[str | None, Security(CSRF_TOKEN)],
     bearer: Annotated[HTTPAuthorizationCredentials | None, Security(BEARER)],
     resources: Annotated[AppResources | None, Depends(get_resources)],
 ) -> Principal:
@@ -107,7 +116,7 @@ async def get_current_principal(
     if api_key is not None:
         principal = await ApiKeyService(running.sessions).authenticate(api_key)
     else:
-        token = require_session_token(request, session_token, running)
+        token = require_session_token(request, session_token, csrf, running)
         principal = await get_session_principal(token, running)
 
     _logger.info(
@@ -118,12 +127,14 @@ async def get_current_principal(
 
 
 def require_role(
-    *allowed: AccessRole,
+    *allowed: AccessRole, session_only: bool = False
 ) -> Callable[[Principal], Awaitable[Principal]]:
     """Build a dependency that admits only callers holding one of the given roles."""
+    # A session-only route ignores API keys, so only a signed-in person reaches it.
+    resolve = get_session_principal if session_only else get_current_principal
 
     async def check_role(
-        principal: Annotated[Principal, Depends(get_current_principal)],
+        principal: Annotated[Principal, Depends(resolve)],
     ) -> Principal:
         """Pass the caller through when its role is allowed, else refuse it."""
         if principal.role not in allowed:
@@ -134,9 +145,11 @@ def require_role(
     return check_role
 
 
-def _passes_csrf_guard(request: Request, app_origin: str | None) -> bool:
+def _passes_csrf_guard(
+    request: Request, csrf: str | None, app_origin: str | None
+) -> bool:
     """Tell whether a write came from the app's own pages: same origin plus our header."""
-    if request.headers.get(CSRF_HEADER) != "1":
+    if csrf != "1":
         return False
 
     fetch_site = request.headers.get("sec-fetch-site")
