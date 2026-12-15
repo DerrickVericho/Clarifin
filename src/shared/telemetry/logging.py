@@ -37,6 +37,8 @@ class JsonFormatter(logging.Formatter):
             "principal",
             "role",
             "reason",
+            "provider",
+            "next_provider",
             "file",
             "ticker",
             "fiscal_year",

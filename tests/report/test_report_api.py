@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from collections.abc import Callable
 from typing import Literal
 
 import pytest
@@ -10,6 +11,7 @@ from langchain_core.tools import BaseTool
 from auth.records import AccessRole
 from auth.services import UserService
 from report.agents.intent import IntentAgent
+from report.errors import LLMUnavailableException
 from report.router import get_intent_agent
 from report.schemas import LastYears, RequestIntent
 from shared.resources import AppResources
@@ -48,6 +50,7 @@ def post(
     *,
     credential: Credential = "session",
     role: AccessRole = AccessRole.USER,
+    agent_factory: Callable[[], IntentAgent] | None = None,
 ) -> HTTPResult:
     async def scenario() -> HTTPResult:
         async with database() as engine, google_app(engine) as app:
@@ -67,7 +70,9 @@ def post(
                 "api-key": (API_KEY,),
                 "none": (),
             }[credential]
-            app.dependency_overrides[get_intent_agent] = lambda: agent
+            app.dependency_overrides[get_intent_agent] = agent_factory or (
+                lambda: agent
+            )
             return await request(
                 app,
                 json.dumps(body).encode(),
@@ -98,6 +103,21 @@ def test_report_returns_a_downloadable_pdf() -> None:
 def test_report_needs_a_signed_in_session(credential: Credential) -> None:
     result = post(
         {"text": "report bank mandiri"}, resolved_agent, credential=credential
+    )
+
+    assert result.status == 401
+
+
+def unavailable_agent() -> IntentAgent:
+    raise LLMUnavailableException()
+
+
+def test_report_authenticates_before_building_the_agent() -> None:
+    result = post(
+        {"text": "report bank mandiri"},
+        resolved_agent,
+        credential="none",
+        agent_factory=unavailable_agent,
     )
 
     assert result.status == 401

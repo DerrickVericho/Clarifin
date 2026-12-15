@@ -1,17 +1,15 @@
 """The LLM agent that reads which issuer and span of years a report request asks for."""
 
-from collections.abc import Awaitable, Callable
+from collections.abc import Awaitable, Callable, Sequence
 
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.tools import BaseTool
-from langchain_openai import ChatOpenAI
 
-from report.agents.llm import LLMProvider, complete_with_tools
-from report.schemas import RequestIntent
+from report.agents.llm import complete_with_fallback
+from report.schemas import ProviderClient, RequestIntent
 
 IntentAgent = Callable[[str, BaseTool], Awaitable[RequestIntent]]
 
-INTENT_PROVIDER: LLMProvider = "vllm"
 MAX_TOOL_ROUNDS = 3
 SYSTEM_PROMPT = """\
 You read a report request and identify one listed company and the span of years asked for.
@@ -28,14 +26,14 @@ start_year and end_year when the user writes both; otherwise leave it null.
 """
 
 
-def llm_intent_agent(llm: ChatOpenAI) -> IntentAgent:
-    """Build an intent agent that asks the given chat model, using the issuer search tool."""
+def llm_intent_agent(clients: Sequence[ProviderClient]) -> IntentAgent:
+    """Build an intent agent that asks the given chat models in order, using the issuer search tool."""
 
     async def agent(text: str, search_tool: BaseTool) -> RequestIntent:
         """Ask the model what the request means, letting it search issuers first."""
         messages = [SystemMessage(SYSTEM_PROMPT), HumanMessage(text)]
-        return await complete_with_tools(
-            llm, messages, [search_tool], RequestIntent, MAX_TOOL_ROUNDS
+        return await complete_with_fallback(
+            clients, messages, [search_tool], RequestIntent, MAX_TOOL_ROUNDS
         )
 
     return agent

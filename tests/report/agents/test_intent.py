@@ -5,7 +5,7 @@ import asyncio
 from langchain_core.tools import StructuredTool
 
 from report.agents.intent import SYSTEM_PROMPT, llm_intent_agent
-from report.agents.llm import create_llm_client
+from report.agents.llm_client import create_llm_clients
 from report.schemas import RequestIntent, SearchIssuersArgs
 from shared.config.llm import LLMSettings
 from tests.report.agents.test_llm import completion, fake_server, tool_call
@@ -34,7 +34,7 @@ def test_agent_asks_with_prompt_and_tool() -> None:
         bodies,
         [],
     )
-    agent = llm_intent_agent(create_llm_client("vllm", LLMSettings(), http))
+    agent = llm_intent_agent(create_llm_clients("vllm", LLMSettings(), http))
 
     intent = asyncio.run(agent("report contoh", SEARCH))
 

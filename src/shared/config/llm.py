@@ -14,13 +14,13 @@ from pydantic_settings import SettingsConfigDict
 
 from shared.config.env import EnvSettings
 
-ProviderChoice = Literal["vllm", "gemini", "auto"]
+LLMProvider = Literal["vllm", "gemini", "auto"]
 
 
 class LLMRoutingSettings(EnvSettings):
     """Which provider answers a request; `auto` asks vLLM first and falls back to Gemini."""
 
-    llm_intent_provider: ProviderChoice = "vllm"
+    llm_intent_provider: LLMProvider = "vllm"
 
 
 class VLLMSettings(EnvSettings):

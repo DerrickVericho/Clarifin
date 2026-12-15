@@ -12,7 +12,7 @@ The lifespan stores one frozen `AppResources` (engine, session factory, upload l
 
 ### Settings
 
-A root `Settings` model holds the setting groups as `app`, `database`, `redis`, `auth`, `upload` and `telemetry`; `create_app()` reads it once through `get_settings()`, cached with `functools.lru_cache`, unless a test passes its own `Settings`, and hands each group to the code that needs it. A test that changes the environment constructs a settings class directly. The variables themselves are listed in [OPERATIONS.md](OPERATIONS.md#configuration).
+A root `Settings` model holds the setting groups as `app`, `database`, `redis`, `auth`, `upload`, `telemetry` and `llm`; `create_app()` reads it once through `get_settings()`, cached with `functools.lru_cache`, unless a test passes its own `Settings`, and hands each group to the code that needs it. A test that changes the environment constructs a settings class directly. The variables themselves are listed in [OPERATIONS.md](OPERATIONS.md#configuration).
 
 ## Upload flow
 
@@ -83,7 +83,7 @@ The one configuration call in `main.py` installs handlers for application errors
 | `auth/router.py`, `auth/google.py` | Serve login, callback, logout and `/me`. Only `google.py` imports Authlib; it turns Google's callback into a `GoogleIdentity`, and tests replace that one step through the `google_verifier` dependency. |
 | `shared/resources.py` | Define `AppResources` and `get_resources`, the one typed reader of `app.state`. |
 | `shared/health.py` | Serve `/health`, `/health/db` and `/health/vllm`; readiness reads the engine and the vLLM settings through `get_resources`. |
-| `report/router.py`, `report/services.py` | Serve `POST /v1/report`: the router builds the intent agent through the `get_intent_agent` dependency (tests replace it), and `ReportRequestService` accepts only a ticker the issuer search returned, then plans the years in code. `report/pdf.py` renders the result, for now as a one-page placeholder. Model clients, the agent prompt and its tools live in `report/agents/`. |
+| `report/router.py`, `report/services.py` | Serve `POST /v1/report`: the router builds the intent agent through the `get_intent_agent` dependency (tests replace it) from `LLM_INTENT_PROVIDER`; in `auto` the agent reruns on Gemini, from the original messages, when vLLM is unreachable, times out or answers 5xx, and `ReportRequestService` accepts only a ticker the issuer search returned, then plans the years in code. `report/pdf.py` renders the result, for now as a one-page placeholder. Model clients, the agent prompt and its tools live in `report/agents/`. |
 | `router.py` | Inject the application resources, validate the multipart request shape, build `ExtractionService`, call the service once, and serialize the result; the only Extraction module that touches HTTP. |
 | `shared/exceptions/exception_handlers.py` | Configure the three exception layers and request validation; hold the shared public JSON response models, serializer and the logged application-error response. |
 | `shared/exceptions/errors.py` | Define the `AppException` base (code, status, safe message) and `UploadLimitException`, raised by both the body-limit middleware and ZIP validation. |

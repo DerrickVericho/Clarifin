@@ -1,74 +1,64 @@
-"""Route a call to the local vLLM server or Gemini and run a LangChain tool loop."""
+"""Run a LangChain tool loop on each provider in turn, falling back when one is unreachable."""
 
 from __future__ import annotations
 
+import logging
 from collections.abc import Sequence
-from typing import Literal
 
-import httpx2
 from langchain_core.exceptions import OutputParserException
 from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 from langchain_core.tools import BaseTool
 from langchain_openai import ChatOpenAI
-from openai import APIError
-from pydantic import BaseModel, SecretStr, ValidationError
+from openai import APIConnectionError, APIError, InternalServerError
+from pydantic import BaseModel, ValidationError
 
 from report.errors import LLMUnavailableException
-from shared.config.llm import LLMSettings
+from report.schemas import ProviderClient
 
-LLMProvider = Literal["vllm", "gemini"]
-
-
-def create_llm_client(
-    provider: LLMProvider,
-    settings: LLMSettings,
-    http_client: httpx2.AsyncClient | None = None,
-) -> ChatOpenAI:
-    """Create a chat model for the provider the caller chose for this task."""
-    timeout: float | httpx2.Timeout
-    max_retries: int | None
-
-    if provider == "vllm":
-        vllm = settings.vllm
-        base_url = str(vllm.vllm_base_url)
-        api_key = vllm.vllm_api_key
-        model = vllm.vllm_model
-        timeout = httpx2.Timeout(
-            vllm.vllm_timeout_seconds, connect=vllm.vllm_connect_timeout_seconds
-        )
-        max_retries = vllm.vllm_max_retries
-    else:
-        gemini = settings.gemini
-        if gemini.gemini_api_key is None:
-            raise LLMUnavailableException("Gemini is not configured")
-        base_url = str(gemini.gemini_base_url)
-        api_key = gemini.gemini_api_key
-        model = gemini.gemini_model
-        timeout = gemini.gemini_timeout_seconds
-        max_retries = None
-
-    return ChatOpenAI(
-        model_name=model,
-        openai_api_base=base_url,
-        openai_api_key=SecretStr(api_key.get_secret_value()),
-        request_timeout=timeout,
-        max_retries=max_retries,
-        http_async_client=http_client,
-    )
+logger = logging.getLogger(__name__)
 
 
-async def complete_with_tools[M: BaseModel](
-    llm: ChatOpenAI,
+async def complete_with_fallback[M: BaseModel](
+    clients: Sequence[ProviderClient],
     messages: Sequence[BaseMessage],
     tools: Sequence[BaseTool],
     response_model: type[M],
     max_rounds: int,
 ) -> M:
-    """Let the model call tools for up to `max_rounds`, then parse its final JSON answer."""
-    try:
-        return await _complete(llm, list(messages), tools, response_model, max_rounds)
-    except (APIError, ValidationError, OutputParserException) as error:
-        raise LLMUnavailableException() from error
+    """Try each client in order from the original messages, moving on only when one is unreachable."""
+    for index, client in enumerate(clients):
+        try:
+            answer = await _complete(
+                client.llm, list(messages), tools, response_model, max_rounds
+            )
+        except (APIConnectionError, InternalServerError) as error:
+            if index + 1 == len(clients):
+                raise LLMUnavailableException() from error
+
+            logger.warning(
+                "llm_fallback",
+                extra={
+                    "provider": client.provider,
+                    "next_provider": clients[index + 1].provider,
+                    "error_type": _openai_error_name(error),
+                },
+            )
+        except (APIError, ValidationError, OutputParserException) as error:
+            raise LLMUnavailableException() from error
+        else:
+            logger.info("llm_answered", extra={"provider": client.provider})
+            return answer
+
+    raise LLMUnavailableException("No language model is configured")
+
+
+def _openai_error_name(error: APIError) -> str:
+    """Name the OpenAI exception class behind an error, skipping LangChain's subclasses."""
+    return next(
+        cls.__name__
+        for cls in type(error).__mro__
+        if cls.__module__.startswith("openai")
+    )
 
 
 async def _complete[M: BaseModel](

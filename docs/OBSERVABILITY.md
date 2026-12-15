@@ -92,6 +92,13 @@ Each `reason` stands for one status; the full table is in [ARCHITECTURE.md](ARCH
 - WARNING `watcher_retry` per file left for the next poll: `file` and `reason` (`rate_limited` 429, `bad_gateway` 502, `unavailable` 503, `gateway_timeout` 504, or without an answer `connection`, `file_locked` or `changed`). `changed` means the file changed since it was listed, so it stays for the next poll.
 - ERROR `watcher_stopped` before a non-zero exit: `status_code`, `error_code` and `error_message` of the stop exception (`WATCHER_UNAUTHENTICATED` 401, `WATCHER_FORBIDDEN` 403, `WATCHER_API_NOT_FOUND` 404, `WATCHER_UNEXPECTED_ANSWER` 502, whose message names the status the API answered).
 
+### Report log events
+
+Prompts and request text are never logged.
+
+- WARNING `llm_fallback` when a provider is unreachable, timed out or answered 5xx and the next one is tried: `provider`, `next_provider`, `error_type` (the OpenAI client's exception class, such as `APIConnectionError` or `APITimeoutError`).
+- INFO `llm_answered` when a provider produced the answer: `provider`.
+
 ## Database statistics
 
 The observability stack reads PostgreSQL statistics through its own role, `postgres_exporter`, with `pg_monitor`: no access to table data, at most 3 connections. The role is created by that repo, not by a migration, and disappears when the database volume is recreated.
