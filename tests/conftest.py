@@ -6,7 +6,7 @@ from zipfile import ZipFile
 
 import pytest
 
-from shared.config.llm import GeminiSettings, VLLMSettings
+from shared.config.llm import GeminiSettings, LLMRoutingSettings, VLLMSettings
 from shared.config.settings import (
     AppSettings,
     AuthSettings,
@@ -30,6 +30,7 @@ def hermetic_settings(monkeypatch: pytest.MonkeyPatch) -> None:
                 "INGEST_",
                 "VLLM_",
                 "GEMINI_",
+                "LLM_",
             )
         ):
             monkeypatch.delenv(name)
@@ -43,6 +44,7 @@ def hermetic_settings(monkeypatch: pytest.MonkeyPatch) -> None:
         TelemetrySettings,
         VLLMSettings,
         GeminiSettings,
+        LLMRoutingSettings,
     ):
         monkeypatch.setitem(group.model_config, "env_file", None)
 

@@ -25,12 +25,18 @@ def create_llm_client(
     http_client: httpx2.AsyncClient | None = None,
 ) -> ChatOpenAI:
     """Create a chat model for the provider the caller chose for this task."""
+    timeout: float | httpx2.Timeout
+    max_retries: int | None
+
     if provider == "vllm":
         vllm = settings.vllm
         base_url = str(vllm.vllm_base_url)
         api_key = vllm.vllm_api_key
         model = vllm.vllm_model
-        timeout = vllm.vllm_timeout_seconds
+        timeout = httpx2.Timeout(
+            vllm.vllm_timeout_seconds, connect=vllm.vllm_connect_timeout_seconds
+        )
+        max_retries = vllm.vllm_max_retries
     else:
         gemini = settings.gemini
         if gemini.gemini_api_key is None:
@@ -39,12 +45,14 @@ def create_llm_client(
         api_key = gemini.gemini_api_key
         model = gemini.gemini_model
         timeout = gemini.gemini_timeout_seconds
+        max_retries = None
 
     return ChatOpenAI(
         model_name=model,
         openai_api_base=base_url,
         openai_api_key=SecretStr(api_key.get_secret_value()),
         request_timeout=timeout,
+        max_retries=max_retries,
         http_async_client=http_client,
     )
 

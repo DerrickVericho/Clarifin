@@ -150,3 +150,33 @@ def test_server_error_is_unavailable() -> None:
 
     with pytest.raises(LLMUnavailableException):
         asyncio.run(complete_with_tools(llm, USER, [], RequestIntent, 1))
+
+
+def test_vllm_client_uses_short_connect_timeout_and_retries() -> None:
+    settings = LLMSettings(
+        vllm=VLLMSettings(
+            vllm_max_retries=1, vllm_connect_timeout_seconds=2, vllm_timeout_seconds=30
+        )
+    )
+
+    llm = create_llm_client("vllm", settings)
+
+    assert llm.max_retries == 1
+    assert llm.request_timeout == httpx2.Timeout(30, connect=2)
+
+
+def test_vllm_retries_then_gives_up() -> None:
+    attempts: list[str] = []
+
+    def refuse(request: httpx2.Request) -> httpx2.Response:
+        attempts.append(str(request.url))
+        return httpx2.Response(503)
+
+    http = httpx2.AsyncClient(transport=httpx2.MockTransport(refuse))
+    settings = LLMSettings(vllm=VLLMSettings(vllm_max_retries=1))
+    llm = create_llm_client("vllm", settings, http)
+
+    with pytest.raises(LLMUnavailableException):
+        asyncio.run(complete_with_tools(llm, USER, [], RequestIntent, 1))
+
+    assert len(attempts) == 2
