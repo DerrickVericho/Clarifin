@@ -12,7 +12,7 @@ The lifespan stores one frozen `AppResources` (engine, session factory, upload l
 
 ### Settings
 
-A root `Settings` model holds the setting groups as `app`, `database`, `redis`, `auth`, `upload`, `telemetry` and `llm`; `create_app()` reads it once through `get_settings()`, cached with `functools.lru_cache`, unless a test passes its own `Settings`, and hands each group to the code that needs it. A test that changes the environment constructs a settings class directly. The variables themselves are listed in [OPERATIONS.md](OPERATIONS.md#configuration).
+A root `Settings` model holds the setting groups as `app`, `database`, `redis`, `auth`, `upload`, `telemetry` and `llm`; `create_app()` reads it once through `get_settings()`, cached with `functools.lru_cache`, unless a test passes its own `Settings`, and hands each group to the code that needs it. Each group reads the committed `config.env` first and the local `.env` after it, so `.env` wins. A test that changes the environment constructs a settings class directly. The variables themselves are listed in [OPERATIONS.md](OPERATIONS.md#configuration).
 
 ## Upload flow
 

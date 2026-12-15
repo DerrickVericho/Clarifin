@@ -43,6 +43,7 @@ services:
     # one backend replica, move them to a one-off container so they never run twice.
     command: ["sh", "-c", "alembic upgrade head && exec uvicorn main:create_app --factory --app-dir /app/src --host 0.0.0.0 --port 8000 --root-path /api --forwarded-allow-ips '*'"]
 
+    env_file: config.env
     environment:
       POSTGRES_DB: ${POSTGRES_DB:-clarifin}
       POSTGRES_USER: ${POSTGRES_USER:-postgres}
@@ -54,31 +55,16 @@ services:
       GOOGLE_CLIENT_SECRET: ${GOOGLE_CLIENT_SECRET:-}
       GOOGLE_REDIRECT_URI: ${GOOGLE_REDIRECT_URI:-}
       OAUTH_STATE_SECRET: ${OAUTH_STATE_SECRET:-}
-      SESSION_TTL_HOURS: ${SESSION_TTL_HOURS:-168}
       SESSION_COOKIE_SECURE: ${SESSION_COOKIE_SECURE:-true}
       APP_ENV: ${APP_ENV:-PROD}
       POSTGRES_PORT: 5432
-      DB_POOL_MIN_SIZE: ${DB_POOL_MIN_SIZE:-0}
-      DB_POOL_MAX_SIZE: ${DB_POOL_MAX_SIZE:-5}
-      DB_CONNECT_TIMEOUT_SECONDS: ${DB_CONNECT_TIMEOUT_SECONDS:-5}
-      UPLOAD_MAX_BYTES: ${UPLOAD_MAX_BYTES:-26214400}
-      UPLOAD_MAX_UNCOMPRESSED_BYTES: ${UPLOAD_MAX_UNCOMPRESSED_BYTES:-209715200}
-      UPLOAD_MAX_FILE_BYTES: ${UPLOAD_MAX_FILE_BYTES:-26214400}
-      UPLOAD_MAX_FILES: ${UPLOAD_MAX_FILES:-200}
       # Empty disables metric export; the app runs the same without the observability stack.
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
       # The vLLM project's container, reached over its `llm` network.
       VLLM_BASE_URL: http://vllm:8000/v1
-      VLLM_MODEL: ${VLLM_MODEL:-}
       VLLM_API_KEY: ${VLLM_API_KEY:-}
-      VLLM_TIMEOUT_SECONDS: ${VLLM_TIMEOUT_SECONDS:-30}
-      VLLM_CONNECT_TIMEOUT_SECONDS: ${VLLM_CONNECT_TIMEOUT_SECONDS:-2}
-      VLLM_MAX_RETRIES: ${VLLM_MAX_RETRIES:-2}
-      LLM_INTENT_PROVIDER: ${LLM_INTENT_PROVIDER:-vllm}
       # Optional second provider; an empty key leaves Gemini unconfigured.
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_MODEL: ${GEMINI_MODEL:-}
-      GEMINI_TIMEOUT_SECONDS: ${GEMINI_TIMEOUT_SECONDS:-60}
 
     networks:
       - edge
@@ -169,14 +155,13 @@ services:
     restart: on-failure:3
     command: ["python", "-m", "extraction.watcher"]
 
+    env_file: config.env
     environment:
       PYTHONPATH: /app/src
       APP_ENV: ${APP_ENV:-PROD}
-      UPLOAD_MAX_BYTES: ${UPLOAD_MAX_BYTES:-26214400}
       INGEST_API_URL: http://nginx/api
       INGEST_API_KEY: ${INGEST_API_KEY:-}
       INGEST_WATCH_DIR: /watch
-      INGEST_POLL_SECONDS: ${INGEST_POLL_SECONDS:-5}
 
     # INGEST_WATCH_DIR from .env is the host side; inside, the process watches /watch.
     # The default keeps `docker compose up` working while it is unset.
