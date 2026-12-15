@@ -7,7 +7,7 @@ from langchain_openai import ChatOpenAI
 from pydantic import SecretStr
 
 from report.errors import LLMUnavailableException
-from report.schemas import ProviderClient
+from report.records import ProviderClient
 from shared.config.llm import LLMProvider, LLMSettings
 
 

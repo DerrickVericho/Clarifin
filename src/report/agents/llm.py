@@ -13,7 +13,7 @@ from openai import APIConnectionError, APIError, InternalServerError
 from pydantic import BaseModel, ValidationError
 
 from report.errors import LLMUnavailableException
-from report.schemas import ProviderClient
+from report.records import ProviderClient
 
 logger = logging.getLogger(__name__)
 

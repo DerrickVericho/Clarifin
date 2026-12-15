@@ -6,7 +6,8 @@ from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.tools import BaseTool
 
 from report.agents.llm import complete_with_fallback
-from report.schemas import ProviderClient, RequestIntent
+from report.records import ProviderClient
+from report.schemas import RequestIntent
 
 IntentAgent = Callable[[str, BaseTool], Awaitable[RequestIntent]]
 
