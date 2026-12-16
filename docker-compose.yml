@@ -60,6 +60,10 @@ services:
       POSTGRES_PORT: 5432
       # Empty disables metric export; the app runs the same without the observability stack.
       OTEL_EXPORTER_OTLP_ENDPOINT: ${OTEL_EXPORTER_OTLP_ENDPOINT:-}
+      # Empty keys disable LLM tracing; the app runs the same without Langfuse.
+      LANGFUSE_PUBLIC_KEY: ${LANGFUSE_PUBLIC_KEY:-}
+      LANGFUSE_SECRET_KEY: ${LANGFUSE_SECRET_KEY:-}
+      LANGFUSE_BASE_URL: ${LANGFUSE_BASE_URL:-}
       # The vLLM project's container, reached over its `llm` network.
       VLLM_BASE_URL: http://vllm:8000/v1
       VLLM_API_KEY: ${VLLM_API_KEY:-}
