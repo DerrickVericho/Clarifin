@@ -43,6 +43,7 @@ from shared.config.settings import (
 )
 from shared.models.financial_report import Filing as StoredFilingRecord
 from shared.resources import AppResources, create_redis_client
+from shared.telemetry.tracing import Tracing
 
 ROOT = Path(__file__).resolve().parents[2]
 SAMPLE_ARCHIVE = ROOT / "data-test/BBCAXBRL.zip"
@@ -239,6 +240,7 @@ def application(
     *,
     auth: AuthSettings | None = None,
     redis: RedisSettings | None = None,
+    tracing: Tracing | None = None,
 ) -> FastAPI:
     """Build the production application around the isolated test engine."""
     upload_limits = limits or UploadSettings()
@@ -252,6 +254,7 @@ def application(
         upload_limits,
         create_redis_client(redis or RedisSettings()),
         auth_settings,
+        tracing=tracing,
     )
     return app
 

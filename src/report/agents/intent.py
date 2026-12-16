@@ -8,6 +8,7 @@ from langchain_core.tools import BaseTool
 from report.agents.llm import complete_with_fallback
 from report.records import ProviderClient
 from report.schemas import RequestIntent
+from shared.telemetry.tracing import Tracing
 
 IntentAgent = Callable[[str, BaseTool], Awaitable[RequestIntent]]
 
@@ -27,14 +28,21 @@ start_year and end_year when the user writes both; otherwise leave it null.
 """
 
 
-def llm_intent_agent(clients: Sequence[ProviderClient]) -> IntentAgent:
+def llm_intent_agent(
+    clients: Sequence[ProviderClient], tracing: Tracing | None = None
+) -> IntentAgent:
     """Build an intent agent that asks the given chat models in order, using the issuer search tool."""
 
     async def agent(text: str, search_tool: BaseTool) -> RequestIntent:
         """Ask the model what the request means, letting it search issuers first."""
         messages = [SystemMessage(SYSTEM_PROMPT), HumanMessage(text)]
         return await complete_with_fallback(
-            clients, messages, [search_tool], RequestIntent, MAX_TOOL_ROUNDS
+            clients,
+            messages,
+            [search_tool],
+            RequestIntent,
+            MAX_TOOL_ROUNDS,
+            tracing=tracing,
         )
 
     return agent

@@ -14,6 +14,7 @@ from shared.config.settings import (
     RedisSettings,
     UploadSettings,
 )
+from shared.telemetry.tracing import Tracing
 
 # A hung Redis must fail a cookie request quickly instead of stalling it.
 REDIS_TIMEOUT_SECONDS = 2.0
@@ -21,7 +22,7 @@ REDIS_TIMEOUT_SECONDS = 2.0
 
 @dataclass(frozen=True)
 class AppResources:
-    """The database, Redis and the per-request settings of a running app."""
+    """The database, Redis, LLM tracing and the per-request settings of a running app."""
 
     engine: AsyncEngine
     sessions: async_sessionmaker[AsyncSession]
@@ -29,6 +30,7 @@ class AppResources:
     redis: Redis
     auth: AuthSettings
     llm: LLMSettings = field(default_factory=LLMSettings)
+    tracing: Tracing | None = None
 
 
 def create_redis_client(settings: RedisSettings) -> Redis:

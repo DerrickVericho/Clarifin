@@ -3,12 +3,16 @@
 import asyncio
 
 from langchain_core.tools import StructuredTool
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
+    InMemorySpanExporter,
+)
 
 from report.agents.intent import SYSTEM_PROMPT, llm_intent_agent
 from report.agents.llm_client import create_llm_clients
 from report.schemas import RequestIntent, SearchIssuersArgs
 from shared.config.llm import LLMSettings
 from tests.report.agents.test_llm import completion, fake_server, tool_call
+from tests.shared.telemetry.test_tracing import finished, tracing_with
 
 
 async def search(query: str) -> str:
@@ -45,3 +49,24 @@ def test_agent_asks_with_prompt_and_tool() -> None:
         {"role": "user", "content": "report contoh"},
     ]
     assert [tool["function"]["name"] for tool in first["tools"]] == ["search_issuers"]  # type: ignore[index, union-attr, attr-defined]
+
+
+def test_agent_records_its_calls_in_the_trace() -> None:
+    exporter = InMemorySpanExporter()
+    tracing = tracing_with(exporter)
+    http = fake_server(
+        [
+            tool_call("search_issuers", '{"query":"contoh"}'),
+            completion({"content": "done"}),
+            completion({"content": '{"status":"resolved","ticker":"AAAA"}'}),
+        ],
+        [],
+        [],
+    )
+    agent = llm_intent_agent(create_llm_clients("vllm", LLMSettings(), http), tracing)
+
+    asyncio.run(agent("report contoh", SEARCH))
+
+    names = [span.name for span in finished(tracing, exporter)]
+    assert "llm-attempt" in names
+    assert "search_issuers" in names

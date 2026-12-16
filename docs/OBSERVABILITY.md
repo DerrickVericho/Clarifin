@@ -1,15 +1,16 @@
 # Observability
 
-What Clarifin emits for monitoring: logs and metrics now, traces once the LLM agents exist. This is a contract for whatever collects it. The collection stack (OTel Collector, Loki, Prometheus, Grafana) is the `ClarifinObservability` repo; how it stores and shows this output is documented there.
+What Clarifin emits for monitoring: logs, metrics, and traces of the language-model work behind a report. This is a contract for whatever collects it. The collection stack (OTel Collector, Loki, Prometheus, Grafana) is the `ClarifinObservability` repo; how it stores and shows this output is documented there.
 
 ## Outputs
 
 ```
 LOGS     every container ─stdout─► Docker json-file   (one JSON object per line)
 METRICS  backend OTel SDK ─OTLP/HTTP push─► <OTEL_EXPORTER_OTLP_ENDPOINT>/v1/metrics
+TRACES   backend Langfuse SDK ─OTLP/HTTP push─► <LANGFUSE_BASE_URL>   (report requests only)
 ```
 
-- **Fail-open.** The application never waits on observability. Logs go to stdout, and the SDK exports metrics from a background thread. A missing or failing collector costs telemetry, never requests.
+- **Fail-open.** The application never waits on observability. Logs go to stdout, and the SDKs export metrics and traces from background threads. A missing or failing collector or Langfuse costs telemetry, never requests.
 - **Logs stay on stdout.** The application writes no log files and has no log exporter. Docker keeps the stream on disk until a collector reads it, so a crash does not lose the lines written before it.
 - **Records that must not be lost are not logs.** Business and audit records belong in PostgreSQL, in the same transaction as the action they describe.
 
@@ -20,8 +21,10 @@ METRICS  backend OTel SDK ─OTLP/HTTP push─► <OTEL_EXPORTER_OTLP_ENDPOINT>/
 | `OTEL_EXPORTER_OTLP_ENDPOINT` | OTLP/HTTP base URL, for example `http://otel-collector:4318`. Metrics go to `<url>/v1/metrics`. Unset or empty means no exporter is created. |
 | `OTEL_METRIC_EXPORT_INTERVAL` | Export interval in milliseconds, read by the SDK (default 60000). |
 | `OTEL_SEMCONV_STABILITY_OPT_IN` | Defaults to `http` (stable HTTP metric names). Set explicitly only to override. |
+| `LANGFUSE_PUBLIC_KEY`, `LANGFUSE_SECRET_KEY` | A Langfuse project API key, in `.env`. Both empty means no trace client is created; one without the other stops the app at start-up. The key needs only the `Application` permission: it sends traces and cannot read them. |
+| `LANGFUSE_BASE_URL` | The Langfuse server the key belongs to, in `.env`: a Cloud region or a self-hosted instance. Empty means `https://cloud.langfuse.com`, the EU region. |
 
-The endpoint is read through `TelemetrySettings`, like every other setting, so a value in `.env` takes effect even though the SDK itself reads only the process environment.
+The endpoint is read through `TelemetrySettings` and the Langfuse values through `LangfuseSettings`, like every other setting, so a value in `.env` takes effect even though the SDKs themselves read only the process environment.
 
 Every metric carries the resource attributes `service.name=clarifin-backend`, `service.version` (`version` in `pyproject.toml`, overridable with `APP_VERSION`) and `deployment.environment.name` (`APP_ENV`).
 
@@ -31,7 +34,9 @@ Every metric carries the resource attributes `service.name=clarifin-backend`, `s
 
 The SDK exports nothing until an instrument has recorded something. Health checks are not measured, so after a start the backend sends its first metrics only after the first other request; an idle backend with no `clarifin-backend` series is not a broken link.
 
-Code lives in `src/shared/telemetry/`: `logging.py` for the JSON log format and request correlation, `metrics.py` for the meter provider and HTTP instrumentation.
+The Langfuse client is built in the same place, on its own tracer provider that is never set as the global one, and the lifespan shuts it down last, which sends the spans still buffered. A hard kill loses the spans of the last few seconds.
+
+Code lives in `src/shared/telemetry/`: `logging.py` for the JSON log format and request correlation, `metrics.py` for the meter provider and HTTP instrumentation, `tracing.py` for the Langfuse client, traced spans and the LangChain callbacks.
 
 ## Metrics
 
@@ -98,6 +103,23 @@ Prompts and request text are never logged.
 
 - WARNING `llm_fallback` when a provider is unreachable, timed out or answered 5xx and the next one is tried: `provider`, `next_provider`, `error_type` (the OpenAI client's exception class, such as `APIConnectionError` or `APITimeoutError`).
 - INFO `llm_answered` when a provider produced the answer: `provider`.
+- With tracing on, every line a report request writes once its trace has started also carries `trace_id`, the Langfuse trace id of that request, so a log line found in Loki opens its trace. That includes the request's `application_rejection` or `application_failure` and its `request_completed`. The request middleware clears it when the request ends, so other requests' lines have no `trace_id` field at all.
+
+## Traces
+
+Only the language-model work of `POST /v1/report` is traced, to Langfuse. Each request is one trace:
+
+```
+report                 input: request text · output: resolved ticker and years · metadata: request_id
+└─ llm-attempt         one per provider tried · metadata: provider, model
+   ├─ generation       one per model call, with prompt, reply, model and token counts
+   └─ tool             one per tool call, e.g. search_issuers, with its query and reply
+```
+
+- **Failures.** A `report` or `llm-attempt` span whose block raises is marked `ERROR` with the application error code (`ISSUER_NOT_FOUND`, `LLM_UNAVAILABLE`) or, for any other exception, its class name only; the exception's text and stack trace are not exported, since they may hold request data. A failed generation or tool call is recorded by Langfuse's LangChain handler, which keeps the error's text, such as the provider's error reply. With `LLM_INTENT_PROVIDER=auto` a fallback shows as a failed `llm-attempt` followed by a successful one under a root that succeeded.
+- **What leaves the server.** The request text, prompts, model replies and tool results go to Langfuse; the caller's email, principal and API key do not. Spans carry the environment (`APP_ENV` in lower case) and the release (the app version).
+- **Isolation.** Langfuse's tracer provider is its own: HTTP, database and Redis spans, when they arrive, will not reach Langfuse. Every Langfuse call goes through the client the app built, found by its public key, never through Langfuse's process-wide default client.
+- **Tests** never reach Langfuse: the test fixture clears the `LANGFUSE_*` variables and stops that settings group reading `.env`, and tracing tests keep spans in memory.
 
 ## Database statistics
 
@@ -109,4 +131,4 @@ Start this stack first (it creates the `clarifin` network), then the `ClarifinOb
 
 ## Not yet
 
-- Traces: the same SDK with SQLAlchemy and HTTP-client instrumentation, `trace_id` and `span_id` added to the JSON log fields, all spans to Tempo and LLM spans to Langfuse.
+- Traces of HTTP, database and Redis work: the OTel SDK with SQLAlchemy and HTTP-client instrumentation, `span_id` added to the JSON log fields, those spans to Tempo. Language-model spans stay in Langfuse.

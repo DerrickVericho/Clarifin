@@ -16,6 +16,8 @@ from report.schemas import ResolveRequestBody
 from report.services import ReportRequestService
 from shared.exceptions.exception_handlers import ExceptionResponse
 from shared.resources import AppResources, get_resources
+from shared.telemetry.logging import request_id_context
+from shared.telemetry.tracing import span
 
 router = APIRouter(prefix="/report", tags=["report"])
 
@@ -29,7 +31,8 @@ def get_intent_agent(
 
     # Each request builds its own clients and nothing is closed here; a shared app-level client could replace this.
     return llm_intent_agent(
-        create_llm_clients(resources.llm.routing.llm_intent_provider, resources.llm)
+        create_llm_clients(resources.llm.routing.llm_intent_provider, resources.llm),
+        resources.tracing,
     )
 
 
@@ -64,7 +67,17 @@ async def create_report(
     if resources is None:
         raise ReportUnavailableException()
 
-    resolved = await ReportRequestService(resources.sessions).resolve(body.text, agent)
+    with span(
+        resources.tracing,
+        "report",
+        input={"text": body.text},
+        metadata={"request_id": request_id_context.get() or ""},
+    ) as root:
+        resolved = await ReportRequestService(resources.sessions).resolve(
+            body.text, agent
+        )
+        if root is not None:
+            root.update(output=resolved.model_dump(mode="json"))
 
     return Response(
         render_placeholder(resolved),

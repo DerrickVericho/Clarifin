@@ -9,6 +9,10 @@ import httpx2
 import pytest
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.tools import StructuredTool
+from opentelemetry.sdk.trace import ReadableSpan
+from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
+    InMemorySpanExporter,
+)
 from pydantic import SecretStr
 
 from report.agents.llm import complete_with_fallback
@@ -20,6 +24,13 @@ from shared.config.llm import (
     LLMProvider,
     LLMSettings,
     VLLMSettings,
+)
+from shared.telemetry.tracing import Tracing
+from tests.shared.telemetry.test_tracing import (
+    attribute,
+    finished,
+    metadata,
+    tracing_with,
 )
 
 
@@ -329,3 +340,74 @@ def test_single_provider_choice_calls_only_that_provider() -> None:
     run_fallback("gemini", AUTO, two_providers(vllm_answers, [ANSWER, ANSWER], bodies))
     assert vllm_hosts == []
     assert len(bodies) == 2
+
+
+def traced_run(
+    tracing: Tracing,
+    choice: LLMProvider,
+    settings: LLMSettings,
+    http: httpx2.AsyncClient,
+) -> RequestIntent:
+    clients = create_llm_clients(choice, settings, http)
+    return asyncio.run(
+        complete_with_fallback(
+            clients, USER_AND_SYSTEM, [ECHO], RequestIntent, 3, tracing=tracing
+        )
+    )
+
+
+def observation_type(span: ReadableSpan) -> object:
+    return attribute(span, "type")
+
+
+def test_one_attempt_holds_the_model_and_tool_calls() -> None:
+    exporter = InMemorySpanExporter()
+    tracing = tracing_with(exporter)
+    http = fake_server(
+        [tool_call("echo", '{"query":"x"}'), completion({"content": "done"}), ANSWER],
+        [],
+        [],
+    )
+
+    traced_run(tracing, "vllm", LLMSettings(), http)
+
+    spans = finished(tracing, exporter)
+    (attempt,) = [span for span in spans if span.name == "llm-attempt"]
+    assert metadata(attempt, "provider") == "vllm"
+    assert metadata(attempt, "model") == "chat"
+    assert [observation_type(span) for span in spans].count("generation") == 3
+    assert any(
+        span.name == "echo" and observation_type(span) == "tool" for span in spans
+    )
+    assert attempt.context is not None
+    assert {span.context.trace_id for span in spans if span.context} == {
+        attempt.context.trace_id
+    }
+
+
+def test_fallback_shows_a_failed_then_a_successful_attempt() -> None:
+    exporter = InMemorySpanExporter()
+    tracing = tracing_with(exporter)
+    http = two_providers(refuse, [completion({"content": "ok"}), ANSWER], [])
+
+    traced_run(tracing, "auto", AUTO, http)
+
+    attempts = [s for s in finished(tracing, exporter) if s.name == "llm-attempt"]
+    assert [metadata(a, "provider") for a in attempts] == ["vllm", "gemini"]
+    assert attribute(attempts[0], "level") == "ERROR"
+    # LangChain may raise its own subclass of the OpenAI error, so only the family is pinned.
+    assert "ConnectionError" in str(attribute(attempts[0], "status_message"))
+    assert attribute(attempts[1], "level") != "ERROR"
+
+
+def test_two_clients_in_one_process_each_get_their_own_spans() -> None:
+    exporters = (InMemorySpanExporter(), InMemorySpanExporter())
+    tracings = [tracing_with(exporter) for exporter in exporters]
+
+    for tracing in tracings:
+        traced_run(tracing, "vllm", LLMSettings(), fake_server([ANSWER] * 2, [], []))
+
+    for tracing, exporter in zip(tracings, exporters, strict=True):
+        spans = finished(tracing, exporter)
+        assert [span.name for span in spans].count("llm-attempt") == 1
+        assert [observation_type(span) for span in spans].count("generation") == 2

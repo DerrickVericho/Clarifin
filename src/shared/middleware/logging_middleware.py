@@ -10,7 +10,11 @@ from uuid import uuid4
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from shared.exceptions.exception_handlers import error_response
-from shared.telemetry.logging import client_ip_context, request_id_context
+from shared.telemetry.logging import (
+    client_ip_context,
+    request_id_context,
+    trace_id_context,
+)
 
 _REQUEST_ID_PATTERN = re.compile(rb"[A-Za-z0-9._-]{1,64}")
 _logger = logging.getLogger("clarifin.requests")
@@ -45,6 +49,7 @@ class RequestLogMiddleware:
         client_ip = client[0] if client is not None else None
         request_token = request_id_context.set(request_id)
         client_token = client_ip_context.set(client_ip)
+        trace_token = trace_id_context.set(None)
         started = perf_counter()
         status_code: int | None = None
 
@@ -92,3 +97,4 @@ class RequestLogMiddleware:
             )
             request_id_context.reset(request_token)
             client_ip_context.reset(client_token)
+            trace_id_context.reset(trace_token)
