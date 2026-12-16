@@ -29,6 +29,7 @@ from auth.services import SessionService, UserService, hash_secret, session_key
 from router import router as api_router
 from shared.config.settings import AuthSettings, RedisSettings
 from shared.resources import AppResources, create_redis_client
+from shared.telemetry.tracing import Tracing
 from tests.extraction.test_ingest import (
     TEST_API_KEY,
     HTTPResult,
@@ -62,9 +63,10 @@ async def google_app(
     outcome: GoogleIdentity | LoginRejected = IDENTITY,
     redis: RedisSettings | None = None,
     auth: AuthSettings = CONFIGURED,
+    tracing: Tracing | None = None,
 ) -> AsyncIterator[FastAPI]:
     """Build the app with Google faked to return one identity or one refusal."""
-    app = application(engine, auth=auth, redis=redis)
+    app = application(engine, auth=auth, redis=redis, tracing=tracing)
 
     async def verify(_: Request) -> GoogleIdentity:
         """Answer the callback the way Google would for this test."""

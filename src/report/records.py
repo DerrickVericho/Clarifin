@@ -2,6 +2,10 @@
 
 from dataclasses import dataclass
 
+from langchain_openai import ChatOpenAI
+
+from shared.config.llm import LLMProvider
+
 
 @dataclass(frozen=True)
 class Issuer:
@@ -36,3 +40,11 @@ class YearPlan:
     available: tuple[int, ...]
     missing: tuple[int, ...]
     latest_interim: Period | None
+
+
+@dataclass(frozen=True)
+class ProviderClient:
+    """A chat model together with the provider it talks to."""
+
+    provider: LLMProvider
+    llm: ChatOpenAI

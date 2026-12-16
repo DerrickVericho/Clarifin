@@ -1,24 +1,35 @@
 """Shared fixtures for the checked-in filing sample."""
 
 import os
+from collections.abc import Iterator
 from pathlib import Path
 from zipfile import ZipFile
 
 import pytest
 
-from shared.config.llm import GeminiSettings, VLLMSettings
+from shared.config.llm import GeminiSettings, LLMRoutingSettings, VLLMSettings
 from shared.config.settings import (
     AppSettings,
     AuthSettings,
     IngestSettings,
+    LangfuseSettings,
     TelemetrySettings,
     UploadSettings,
 )
+from shared.telemetry.logging import trace_id_context
+
+
+@pytest.fixture(autouse=True)
+def outside_any_trace() -> Iterator[None]:
+    """Start every test with no trace id, as every request does; a traced block keeps it set."""
+    token = trace_id_context.set(None)
+    yield
+    trace_id_context.reset(token)
 
 
 @pytest.fixture(autouse=True)
 def hermetic_settings(monkeypatch: pytest.MonkeyPatch) -> None:
-    """Keep app, upload, telemetry and LLM settings at their defaults whatever the shell says."""
+    """Keep app, upload, telemetry, tracing and LLM settings at their defaults whatever the shell says."""
     for name in list(os.environ):
         if name in ("APP_ENV", "APP_VERSION") or name.startswith(
             (
@@ -30,6 +41,8 @@ def hermetic_settings(monkeypatch: pytest.MonkeyPatch) -> None:
                 "INGEST_",
                 "VLLM_",
                 "GEMINI_",
+                "LLM_",
+                "LANGFUSE_",
             )
         ):
             monkeypatch.delenv(name)
@@ -41,8 +54,10 @@ def hermetic_settings(monkeypatch: pytest.MonkeyPatch) -> None:
         IngestSettings,
         UploadSettings,
         TelemetrySettings,
+        LangfuseSettings,
         VLLMSettings,
         GeminiSettings,
+        LLMRoutingSettings,
     ):
         monkeypatch.setitem(group.model_config, "env_file", None)
 

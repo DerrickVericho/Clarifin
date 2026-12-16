@@ -10,6 +10,7 @@ from datetime import UTC, datetime
 
 request_id_context: ContextVar[str | None] = ContextVar("request_id", default=None)
 client_ip_context: ContextVar[str | None] = ContextVar("client_ip", default=None)
+trace_id_context: ContextVar[str | None] = ContextVar("trace_id", default=None)
 
 
 class JsonFormatter(logging.Formatter):
@@ -37,6 +38,8 @@ class JsonFormatter(logging.Formatter):
             "principal",
             "role",
             "reason",
+            "provider",
+            "next_provider",
             "file",
             "ticker",
             "fiscal_year",
@@ -45,6 +48,10 @@ class JsonFormatter(logging.Formatter):
         ):
             if name in record.__dict__:
                 fields[name] = record.__dict__[name]
+
+        trace_id = trace_id_context.get()
+        if trace_id is not None:
+            fields["trace_id"] = trace_id
 
         if record.exc_info:
             fields["exception"] = self.formatException(record.exc_info)

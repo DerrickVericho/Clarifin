@@ -107,6 +107,26 @@ class TelemetrySettings(EnvSettings):
     otel_exporter_otlp_endpoint: str | None = None
 
 
+class LangfuseSettings(EnvSettings):
+    """Where LLM traces go; no keys means no tracing."""
+
+    # Compose passes an unset variable through as "", which must mean "not configured".
+    model_config = SettingsConfigDict(env_ignore_empty=True)
+
+    langfuse_public_key: str | None = None
+    langfuse_secret_key: SecretStr | None = None
+    langfuse_base_url: HttpUrl = HttpUrl("https://cloud.langfuse.com")
+
+    @model_validator(mode="after")
+    def _reject_one_key_without_the_other(self) -> LangfuseSettings:
+        """Refuse a half-configured key pair instead of silently tracing nothing."""
+        if (self.langfuse_public_key is None) != (self.langfuse_secret_key is None):
+            raise ValueError(
+                "Set both LANGFUSE_PUBLIC_KEY and LANGFUSE_SECRET_KEY, or neither"
+            )
+        return self
+
+
 class Settings(BaseModel):
     """Every settings group, read together and validated across groups."""
 
@@ -116,6 +136,7 @@ class Settings(BaseModel):
     auth: AuthSettings = Field(default_factory=AuthSettings)
     upload: UploadSettings = Field(default_factory=UploadSettings)
     telemetry: TelemetrySettings = Field(default_factory=TelemetrySettings)
+    langfuse: LangfuseSettings = Field(default_factory=LangfuseSettings)
     llm: LLMSettings = Field(default_factory=LLMSettings)
 
     @model_validator(mode="after")

@@ -8,14 +8,16 @@ from fastapi import APIRouter, Depends, Response
 
 from auth.dependencies import require_role
 from auth.records import AccessRole, Principal
-from report.agents.intent import INTENT_PROVIDER, IntentAgent, llm_intent_agent
-from report.agents.llm import create_llm_client
+from report.agents.intent import IntentAgent, llm_intent_agent
+from report.agents.llm_client import create_llm_clients
 from report.errors import ReportUnavailableException
 from report.pdf import render_placeholder, report_filename
 from report.schemas import ResolveRequestBody
 from report.services import ReportRequestService
 from shared.exceptions.exception_handlers import ExceptionResponse
 from shared.resources import AppResources, get_resources
+from shared.telemetry.logging import request_id_context
+from shared.telemetry.tracing import span
 
 router = APIRouter(prefix="/report", tags=["report"])
 
@@ -27,8 +29,11 @@ def get_intent_agent(
     if resources is None:
         raise ReportUnavailableException()
 
-    # LangChain shares one cached HTTP client across models, so nothing is closed here.
-    return llm_intent_agent(create_llm_client(INTENT_PROVIDER, resources.llm))
+    # Each request builds its own clients and nothing is closed here; a shared app-level client could replace this.
+    return llm_intent_agent(
+        create_llm_clients(resources.llm.routing.llm_intent_provider, resources.llm),
+        resources.tracing,
+    )
 
 
 @router.post(
@@ -52,17 +57,27 @@ def get_intent_agent(
 async def create_report(
     body: ResolveRequestBody,
     resources: Annotated[AppResources | None, Depends(get_resources)],
-    agent: Annotated[IntentAgent, Depends(get_intent_agent)],
     _caller: Annotated[
         Principal,
         Depends(require_role(AccessRole.ADMIN, AccessRole.USER, session_only=True)),
     ],
+    agent: Annotated[IntentAgent, Depends(get_intent_agent)],
 ) -> Response:
     """Resolve the request against stored filings and answer with its report PDF."""
     if resources is None:
         raise ReportUnavailableException()
 
-    resolved = await ReportRequestService(resources.sessions).resolve(body.text, agent)
+    with span(
+        resources.tracing,
+        "report",
+        input={"text": body.text},
+        metadata={"request_id": request_id_context.get() or ""},
+    ) as root:
+        resolved = await ReportRequestService(resources.sessions).resolve(
+            body.text, agent
+        )
+        if root is not None:
+            root.update(output=resolved.model_dump(mode="json"))
 
     return Response(
         render_placeholder(resolved),
