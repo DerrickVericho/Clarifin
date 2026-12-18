@@ -13,6 +13,7 @@ from shared.config.settings import (
     AuthSettings,
     RedisSettings,
     UploadSettings,
+    WebSearchSettings,
 )
 from shared.telemetry.tracing import Tracing
 
@@ -31,6 +32,7 @@ class AppResources:
     auth: AuthSettings
     llm: LLMSettings = field(default_factory=LLMSettings)
     tracing: Tracing | None = None
+    websearch: WebSearchSettings = field(default_factory=WebSearchSettings)
 
 
 def create_redis_client(settings: RedisSettings) -> Redis:

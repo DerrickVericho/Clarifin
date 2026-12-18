@@ -26,6 +26,10 @@ def test_intent_provider_rejects_other_values(
         LLMRoutingSettings()
 
 
+def test_context_provider_defaults_to_gemini() -> None:
+    assert LLMRoutingSettings().llm_context_provider == "gemini"
+
+
 def test_llm_settings_carry_routing_group() -> None:
     assert isinstance(LLMSettings().routing, LLMRoutingSettings)
 

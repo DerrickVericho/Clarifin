@@ -67,8 +67,9 @@ services:
       # The vLLM project's container, reached over its `llm` network.
       VLLM_BASE_URL: http://vllm:8000/v1
       VLLM_API_KEY: ${VLLM_API_KEY:-}
-      # Optional second provider; an empty key leaves Gemini unconfigured.
+      # Third party API Key
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      TAVILY_API_KEY: ${TAVILY_API_KEY:-}
 
     networks:
       - edge

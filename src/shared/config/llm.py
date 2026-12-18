@@ -18,9 +18,10 @@ LLMProvider = Literal["vllm", "gemini", "auto"]
 
 
 class LLMRoutingSettings(EnvSettings):
-    """Which provider answers a request; `auto` asks vLLM first and falls back to Gemini."""
+    """Which provider answers each kind of call; `auto` asks vLLM, then falls back to Gemini."""
 
     llm_intent_provider: LLMProvider = "vllm"
+    llm_context_provider: LLMProvider = "gemini"
 
 
 class VLLMSettings(EnvSettings):

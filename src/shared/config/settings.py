@@ -13,6 +13,7 @@ from pydantic import (
     DirectoryPath,
     Field,
     HttpUrl,
+    PositiveFloat,
     PositiveInt,
     SecretStr,
     model_validator,
@@ -127,6 +128,17 @@ class LangfuseSettings(EnvSettings):
         return self
 
 
+class WebSearchSettings(EnvSettings):
+    """The Tavily search API; no key means web search is not configured."""
+
+    # Compose passes an unset variable through as "", which must mean "not configured".
+    model_config = SettingsConfigDict(env_ignore_empty=True)
+
+    tavily_api_key: SecretStr | None = None
+    tavily_base_url: HttpUrl = HttpUrl("https://api.tavily.com")
+    tavily_timeout_seconds: PositiveFloat = 20.0
+
+
 class Settings(BaseModel):
     """Every settings group, read together and validated across groups."""
 
@@ -138,6 +150,7 @@ class Settings(BaseModel):
     telemetry: TelemetrySettings = Field(default_factory=TelemetrySettings)
     langfuse: LangfuseSettings = Field(default_factory=LangfuseSettings)
     llm: LLMSettings = Field(default_factory=LLMSettings)
+    websearch: WebSearchSettings = Field(default_factory=WebSearchSettings)
 
     @model_validator(mode="after")
     def _reject_default_password_in_prod(self) -> Settings:
