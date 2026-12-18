@@ -1,6 +1,7 @@
 """Start-up checks that warn about settings the app can run without."""
 
 import logging
+
 from shared.config.settings import Settings
 
 _logger = logging.getLogger(__name__)

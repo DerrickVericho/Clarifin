@@ -9,8 +9,8 @@ from fastapi import APIRouter, Depends, Response
 from auth.dependencies import require_role
 from auth.records import AccessRole, Principal
 from report.agents.intent import IntentAgent, llm_intent_agent
-from report.agents.llm_client import create_llm_clients
 from report.errors import ReportUnavailableException
+from report.llm.client import create_llm_clients
 from report.pdf import render_placeholder, report_filename
 from report.schemas import ResolveRequestBody
 from report.services import ReportRequestService

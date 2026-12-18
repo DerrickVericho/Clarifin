@@ -15,7 +15,7 @@ from openai import APIConnectionError, APIError, InternalServerError
 from pydantic import BaseModel, ValidationError
 
 from report.errors import LLMUnavailableException
-from report.records import ProviderClient
+from report.llm.client import ProviderClient
 from shared.telemetry.tracing import Tracing, langchain_callbacks, span
 
 logger = logging.getLogger(__name__)

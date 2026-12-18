@@ -15,9 +15,9 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
 )
 from pydantic import SecretStr
 
-from report.agents.llm import complete_with_fallback
-from report.agents.llm_client import create_llm_clients
 from report.errors import LLMUnavailableException
+from report.llm.client import create_llm_clients
+from report.llm.completion import complete_with_fallback
 from report.schemas import RequestIntent, SearchIssuersArgs
 from shared.config.llm import (
     GeminiSettings,
@@ -225,7 +225,7 @@ def run_fallback(
 
 
 def test_auto_falls_back_when_vllm_refuses(caplog: pytest.LogCaptureFixture) -> None:
-    caplog.set_level(logging.INFO, logger="report.agents.llm")
+    caplog.set_level(logging.INFO, logger="report.llm")
     http = two_providers(refuse, [completion({"content": "ok"}), ANSWER], [])
 
     intent = run_fallback("auto", AUTO, http)
@@ -244,7 +244,7 @@ def test_auto_falls_back_when_vllm_refuses(caplog: pytest.LogCaptureFixture) -> 
 
 
 def test_auto_falls_back_on_read_timeout(caplog: pytest.LogCaptureFixture) -> None:
-    caplog.set_level(logging.INFO, logger="report.agents.llm")
+    caplog.set_level(logging.INFO, logger="report.llm")
 
     def stall(request: httpx2.Request) -> httpx2.Response:
         raise httpx2.ReadTimeout("slow", request=request)

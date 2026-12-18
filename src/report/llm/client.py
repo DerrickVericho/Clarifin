@@ -2,13 +2,22 @@
 
 from __future__ import annotations
 
+from dataclasses import dataclass
+
 import httpx2
 from langchain_openai import ChatOpenAI
 from pydantic import SecretStr
 
 from report.errors import LLMUnavailableException
-from report.records import ProviderClient
 from shared.config.llm import LLMProvider, LLMSettings
+
+
+@dataclass(frozen=True)
+class ProviderClient:
+    """A chat model together with the provider it talks to."""
+
+    provider: LLMProvider
+    llm: ChatOpenAI
 
 
 def create_llm_clients(

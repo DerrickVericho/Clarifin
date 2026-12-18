@@ -4,8 +4,8 @@ import httpx2
 import pytest
 from pydantic import SecretStr
 
-from report.agents.llm_client import create_llm_clients
 from report.errors import LLMUnavailableException
+from report.llm.client import create_llm_clients
 from shared.config.llm import (
     GeminiSettings,
     LLMProvider,
