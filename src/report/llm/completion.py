@@ -1,4 +1,4 @@
-"""Run a LangChain tool loop on each provider in turn, falling back when one is unreachable."""
+"""Ask each provider in turn for a structured answer, letting it call tools first if it has any."""
 
 from __future__ import annotations
 
@@ -83,15 +83,35 @@ async def _complete[M: BaseModel](
     max_rounds: int,
     callbacks: Sequence[BaseCallbackHandler],
 ) -> M:
-    """Run the tool rounds and the final structured call without translating errors."""
-    by_name = {tool.name: tool for tool in tools}
-    chat = llm.bind_tools(tools) if tools else llm
+    """Run the tool rounds, if any, and the structured call without translating errors."""
     config: RunnableConfig = {"callbacks": list(callbacks)}
+
+    if tools:
+        await _run_tool_rounds(llm, messages, tools, max_rounds, config)
+
+    structured = llm.with_structured_output(response_model, method="json_schema")
+    answer = await structured.ainvoke(messages, config)
+    if not isinstance(answer, response_model):
+        raise LLMUnavailableException("The language model answered in the wrong shape")
+
+    return answer
+
+
+async def _run_tool_rounds(
+    llm: ChatOpenAI,
+    messages: list[BaseMessage],
+    tools: Sequence[BaseTool],
+    max_rounds: int,
+    config: RunnableConfig,
+) -> None:
+    """Let the model call tools until it stops, adding each call and result to the messages."""
+    by_name = {tool.name: tool for tool in tools}
+    chat = llm.bind_tools(tools)
 
     for _ in range(max_rounds):
         reply = await chat.ainvoke(messages, config)
         if not isinstance(reply, AIMessage) or not reply.tool_calls:
-            break
+            return
 
         messages.append(reply)
         for call in reply.tool_calls:
@@ -104,12 +124,5 @@ async def _complete[M: BaseModel](
                 )
             )
             messages.append(result)
-    else:
-        raise LLMUnavailableException("The language model kept calling tools")
 
-    structured = llm.with_structured_output(response_model, method="json_schema")
-    answer = await structured.ainvoke(messages, config)
-    if not isinstance(answer, response_model):
-        raise LLMUnavailableException("The language model answered in the wrong shape")
-
-    return answer
+    raise LLMUnavailableException("The language model kept calling tools")
