@@ -17,8 +17,8 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
 from auth.records import AccessRole
 from auth.services import UserService
 from report.agents.intent import IntentAgent
+from report.dependencies import get_intent_agent
 from report.errors import LLMUnavailableException
-from report.router import get_intent_agent
 from report.schemas import LastYears, RequestIntent
 from shared.resources import AppResources
 from shared.telemetry.logging import JsonFormatter

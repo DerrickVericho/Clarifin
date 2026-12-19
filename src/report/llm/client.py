@@ -8,8 +8,7 @@ import httpx2
 from langchain_openai import ChatOpenAI
 from pydantic import SecretStr
 
-from report.errors import LLMUnavailableException
-from shared.config.llm import LLMProvider, LLMSettings
+from shared.config.llm import GeminiSettings, LLMProvider, LLMSettings
 
 
 @dataclass(frozen=True)
@@ -25,16 +24,19 @@ def create_llm_clients(
     settings: LLMSettings,
     http_client: httpx2.AsyncClient | None = None,
 ) -> list[ProviderClient]:
-    """Create the chat models to try in order; `auto` adds Gemini only when it has a key."""
+    """Create the chat models to try in order, leaving Gemini out when it has no key."""
     clients: list[ProviderClient] = []
 
     if provider in ("vllm", "auto"):
         clients.append(ProviderClient("vllm", _vllm_client(settings, http_client)))
 
-    if provider == "gemini" or (
-        provider == "auto" and settings.gemini.gemini_api_key is not None
-    ):
-        clients.append(ProviderClient("gemini", _gemini_client(settings, http_client)))
+    gemini_key = settings.gemini.gemini_api_key
+    if provider in ("gemini", "auto") and gemini_key is not None:
+        clients.append(
+            ProviderClient(
+                "gemini", _gemini_client(settings.gemini, gemini_key, http_client)
+            )
+        )
 
     return clients
 
@@ -58,17 +60,13 @@ def _vllm_client(
 
 
 def _gemini_client(
-    settings: LLMSettings, http_client: httpx2.AsyncClient | None
+    gemini: GeminiSettings, api_key: SecretStr, http_client: httpx2.AsyncClient | None
 ) -> ChatOpenAI:
-    """Build the chat model for Gemini, failing when no key is configured."""
-    gemini = settings.gemini
-    if gemini.gemini_api_key is None:
-        raise LLMUnavailableException("Gemini is not configured")
-
+    """Build the chat model for Gemini's OpenAI-compatible endpoint."""
     return ChatOpenAI(
         model_name=gemini.gemini_model,
         openai_api_base=str(gemini.gemini_base_url),
-        openai_api_key=SecretStr(gemini.gemini_api_key.get_secret_value()),
+        openai_api_key=api_key,
         request_timeout=gemini.gemini_timeout_seconds,
         http_async_client=http_client,
     )

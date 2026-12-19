@@ -8,32 +8,16 @@ from fastapi import APIRouter, Depends, Response
 
 from auth.dependencies import require_role
 from auth.records import AccessRole, Principal
-from report.agents.intent import IntentAgent, llm_intent_agent
-from report.errors import ReportUnavailableException
-from report.llm.client import create_llm_clients
+from report.agents.intent import IntentAgent
+from report.dependencies import Resources, get_intent_agent
 from report.pdf import render_placeholder, report_filename
 from report.schemas import ResolveRequestBody
 from report.services import ReportRequestService
 from shared.exceptions.exception_handlers import ExceptionResponse
-from shared.resources import AppResources, get_resources
 from shared.telemetry.logging import request_id_context
 from shared.telemetry.tracing import span
 
 router = APIRouter(prefix="/report", tags=["report"])
-
-
-def get_intent_agent(
-    resources: Annotated[AppResources | None, Depends(get_resources)],
-) -> IntentAgent:
-    """Build the intent agent on the configured model for this request."""
-    if resources is None:
-        raise ReportUnavailableException()
-
-    # Each request builds its own clients and nothing is closed here; a shared app-level client could replace this.
-    return llm_intent_agent(
-        create_llm_clients(resources.llm.routing.llm_intent_provider, resources.llm),
-        resources.tracing,
-    )
 
 
 @router.post(
@@ -56,17 +40,14 @@ def get_intent_agent(
 )
 async def create_report(
     body: ResolveRequestBody,
-    resources: Annotated[AppResources | None, Depends(get_resources)],
     _caller: Annotated[
         Principal,
         Depends(require_role(AccessRole.ADMIN, AccessRole.USER, session_only=True)),
     ],
+    resources: Resources,
     agent: Annotated[IntentAgent, Depends(get_intent_agent)],
 ) -> Response:
     """Resolve the request against stored filings and answer with its report PDF."""
-    if resources is None:
-        raise ReportUnavailableException()
-
     with span(
         resources.tracing,
         "report",

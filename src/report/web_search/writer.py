@@ -3,13 +3,11 @@
 import json
 from collections.abc import Awaitable, Callable, Sequence
 
-import httpx2
 from langchain_core.messages import HumanMessage, SystemMessage
 
-from report.llm.client import create_llm_clients
+from report.llm.client import ProviderClient
 from report.llm.completion import complete_with_fallback
 from report.web_search.schemas import ContextDraft, TopicSearch
-from shared.config.llm import LLMProvider, LLMSettings
 from shared.telemetry.tracing import Tracing
 
 ClaimWriter = Callable[[str, Sequence[TopicSearch]], Awaitable[ContextDraft]]
@@ -40,16 +38,12 @@ results say nothing relevant about this company.
 
 
 def llm_claim_writer(
-    provider: LLMProvider,
-    settings: LLMSettings,
-    tracing: Tracing | None = None,
-    http_client: httpx2.AsyncClient | None = None,
+    clients: Sequence[ProviderClient], tracing: Tracing | None = None
 ) -> ClaimWriter:
-    """Build a writer that asks the provider's model, created only once the writer is called."""
+    """Build a claim writer that asks the given chat models in order."""
 
     async def write(entity_name: str, topics: Sequence[TopicSearch]) -> ContextDraft:
         """Ask the model for claims about the company, each naming the page it comes from."""
-        clients = create_llm_clients(provider, settings, http_client)
         searches = [
             topic.model_dump(mode="json", include={"topic", "results"})
             for topic in topics

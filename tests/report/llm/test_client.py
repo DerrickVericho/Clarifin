@@ -4,7 +4,6 @@ import httpx2
 import pytest
 from pydantic import SecretStr
 
-from report.errors import LLMUnavailableException
 from report.llm.client import create_llm_clients
 from shared.config.llm import (
     GeminiSettings,
@@ -31,9 +30,8 @@ def test_auto_without_gemini_key_has_only_vllm() -> None:
     assert [c.provider for c in create_llm_clients("auto", LLMSettings())] == ["vllm"]
 
 
-def test_gemini_without_key_is_unavailable() -> None:
-    with pytest.raises(LLMUnavailableException):
-        create_llm_clients("gemini", LLMSettings())
+def test_gemini_without_key_has_no_client() -> None:
+    assert create_llm_clients("gemini", LLMSettings()) == []
 
 
 def test_vllm_client_uses_short_connect_timeout_and_retries() -> None:

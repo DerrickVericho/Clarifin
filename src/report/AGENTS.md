@@ -22,7 +22,10 @@ this file adds what is specific here.
    second feature uses it. Imports run feature → capability package → `shared`, never back.
 4. **Three sibling folders, imported one way: `agents/` → `web_search/` → `llm/`.** `llm/` holds
    the model clients and how to call them, and imports neither of the others. `web_search/` is
-   used only through its `service.py` and `records.py`, and never imports `agents/`. `agents/`
-   holds the agents, their prompts and the tools they call. Repositories and period logic stay
-   at the package root. Tools share one `agents/tools.py` until a second tool arrives, then
-   they get an `agents/tools/` folder.
+   used only through its `service.py` and `records.py`, except by `dependencies.py`, and never
+   imports `agents/`. `agents/` holds the agents, their prompts and the tools they call.
+   Repositories and period logic stay at the package root. Tools share one `agents/tools.py`
+   until a second tool arrives, then they get an `agents/tools/` folder.
+5. **Wiring lives in `dependencies.py` only.** It picks the providers from the settings and
+   builds the clients and agents; agents and writers receive ready clients, so the router
+   stays short.

@@ -330,6 +330,13 @@ def test_auto_without_gemini_key_is_unavailable() -> None:
         run_fallback("auto", settings, http)
 
 
+def test_no_configured_provider_is_unavailable_when_asked() -> None:
+    clients = create_llm_clients("gemini", LLMSettings())
+
+    with pytest.raises(LLMUnavailableException):
+        asyncio.run(complete_with_fallback(clients, USER, [], RequestIntent, 1))
+
+
 def test_both_providers_down_is_unavailable() -> None:
     http = two_providers(refuse, [httpx2.Response(503)] * 3, [])
 

@@ -4,16 +4,12 @@ import asyncio
 import json
 from datetime import UTC, datetime
 
-import pytest
-from pydantic import SecretStr
-
-from report.errors import LLMUnavailableException
+from report.llm.client import create_llm_clients
 from report.web_search.schemas import ClaimDraft, ContextDraft, TopicSearch, WebResult
 from report.web_search.writer import SYSTEM_PROMPT, llm_claim_writer
-from shared.config.llm import GeminiSettings, LLMSettings
+from shared.config.llm import LLMSettings
 from tests.report.llm.test_completion import completion, fake_server
 
-WITH_KEY = LLMSettings(gemini=GeminiSettings(gemini_api_key=SecretStr("k")))
 SEARCHED_AT = datetime(2026, 12, 1, 3, tzinfo=UTC)
 TOPICS = [
     TopicSearch(
@@ -40,7 +36,7 @@ DRAFT = ContextDraft(
 def test_writer_sends_company_and_results_and_parses_claims() -> None:
     bodies: list[dict[str, object]] = []
     http = fake_server([completion({"content": DRAFT.model_dump_json()})], bodies, [])
-    write = llm_claim_writer("gemini", WITH_KEY, http_client=http)
+    write = llm_claim_writer(create_llm_clients("vllm", LLMSettings(), http))
 
     draft = asyncio.run(write("PT Contoh Tbk", TOPICS))
 
@@ -68,16 +64,6 @@ def test_writer_sends_company_and_results_and_parses_claims() -> None:
 
 def test_no_claims_is_a_valid_answer() -> None:
     http = fake_server([completion({"content": '{"claims":[]}'})], [], [])
+    write = llm_claim_writer(create_llm_clients("vllm", LLMSettings(), http))
 
-    draft = asyncio.run(
-        llm_claim_writer("gemini", WITH_KEY, http_client=http)("PT Contoh Tbk", TOPICS)
-    )
-
-    assert draft == ContextDraft()
-
-
-def test_missing_gemini_key_fails_when_called_not_when_built() -> None:
-    write = llm_claim_writer("gemini", LLMSettings())
-
-    with pytest.raises(LLMUnavailableException):
-        asyncio.run(write("PT Contoh Tbk", TOPICS))
+    assert asyncio.run(write("PT Contoh Tbk", TOPICS)) == ContextDraft()
