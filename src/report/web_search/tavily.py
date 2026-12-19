@@ -16,15 +16,9 @@ from tavily.errors import (
 from tavily.errors import TimeoutError as TavilyTimeoutError
 
 from report.web_search.errors import WebSearchUnavailableException
-from report.web_search.records import WebTopic
 from report.web_search.schemas import WebResult
 from shared.config.settings import WebSearchSettings
 
-TOPIC_PARAMETERS: dict[WebTopic, dict[str, str]] = {
-    "profile": {"topic": "general", "country": "indonesia"},
-    "news": {"topic": "news", "time_range": "year"},
-    "risks": {"topic": "general", "country": "indonesia"},
-}
 MAX_RESULTS = 5
 CHUNKS_PER_SOURCE = 3
 
@@ -33,11 +27,11 @@ _RESULTS = TypeAdapter(list[WebResult])
 
 def tavily_search(
     settings: WebSearchSettings, http: httpx.AsyncClient | None = None
-) -> Callable[[WebTopic, str], Awaitable[list[WebResult]]]:
+) -> Callable[[str], Awaitable[list[WebResult]]]:
     """Build a search that asks Tavily, over the given HTTP client when there is one."""
 
-    async def search(topic: WebTopic, query: str) -> list[WebResult]:
-        """Search one topic, turning every vendor failure into one exception."""
+    async def search(query: str) -> list[WebResult]:
+        """Run one query, turning every vendor failure into one exception."""
         # Without a key the SDK silently searches in its rate-limited keyless mode.
         if settings.tavily_api_key is None:
             raise WebSearchUnavailableException("Tavily is not configured")
@@ -50,12 +44,13 @@ def tavily_search(
             ) as client:
                 answer = await client.search(
                     query,
+                    topic="general",
+                    country="indonesia",
                     search_depth="advanced",
                     max_results=MAX_RESULTS,
                     chunks_per_source=CHUNKS_PER_SOURCE,
                     include_raw_content=False,
                     timeout=settings.tavily_timeout_seconds,
-                    **TOPIC_PARAMETERS[topic],
                 )
 
             return _RESULTS.validate_python(answer["results"])

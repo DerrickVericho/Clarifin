@@ -10,7 +10,7 @@ from report.web_search.records import WIB, WebClaim, WebTopic
 from report.web_search.schemas import ClaimDraft, ContextDraft, TopicSearch
 
 MIN_QUOTE_CHARS = 20
-MAX_CLAIMS = 15
+MAX_CLAIMS = 10
 NUMBER = re.compile(r"\d(?:[\d.,]*\d)?")
 
 

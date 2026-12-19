@@ -15,7 +15,6 @@ from tavily.errors import (
 )
 
 from report.web_search.errors import WebSearchUnavailableException
-from report.web_search.records import WebTopic
 from report.web_search.schemas import WebResult
 from report.web_search.tavily import tavily_search
 from shared.config.settings import WebSearchSettings
@@ -31,7 +30,6 @@ ANSWER = {
 
 def search(
     handler: Callable[[httpx.Request], httpx.Response],
-    topic: WebTopic = "news",
     settings: WebSearchSettings | None = None,
 ) -> list[WebResult]:
     """Run one search against a fake Tavily, with a key unless the settings say otherwise."""
@@ -39,29 +37,19 @@ def search(
 
     async def scenario() -> list[WebResult]:
         async with httpx.AsyncClient(transport=httpx.MockTransport(handler)) as http:
-            return await tavily_search(configured, http)(topic, "a query")
+            return await tavily_search(configured, http)("a query")
 
     return asyncio.run(scenario())
 
 
-@pytest.mark.parametrize(
-    ("topic", "expected"),
-    [
-        ("profile", {"topic": "general", "country": "indonesia"}),
-        ("risks", {"topic": "general", "country": "indonesia"}),
-        ("news", {"topic": "news", "time_range": "year"}),
-    ],
-)
-def test_request_carries_key_and_topic_parameters(
-    topic: WebTopic, expected: dict[str, str]
-) -> None:
+def test_request_carries_key_and_search_parameters() -> None:
     requests: list[httpx.Request] = []
 
     def handler(request: httpx.Request) -> httpx.Response:
         requests.append(request)
         return httpx.Response(200, json=ANSWER)
 
-    results = search(handler, topic)
+    results = search(handler)
 
     (request,) = requests
     assert str(request.url) == "https://api.tavily.com/search"
@@ -73,7 +61,8 @@ def test_request_carries_key_and_topic_parameters(
         "max_results": 5,
         "chunks_per_source": 3,
         "include_raw_content": False,
-        **expected,
+        "topic": "general",
+        "country": "indonesia",
     }
     assert results == [WebResult(title="t", url="https://news.example/a", content="c")]
 

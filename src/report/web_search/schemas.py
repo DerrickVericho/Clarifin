@@ -15,7 +15,6 @@ class WebResult(BaseModel):
     title: str
     url: str
     content: str
-    published_date: str | None = None
 
 
 class TopicSearch(BaseModel):

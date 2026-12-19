@@ -18,7 +18,7 @@ def claim(
     text: str = "Perseroan membuka 50 cabang baru.",
     quote: str = QUOTE,
     source_url: str = URL,
-    topic: WebTopic = "news",
+    topic: WebTopic = "profile",
 ) -> ClaimDraft:
     """Draft one claim, backed by the sample page unless told otherwise."""
     return ClaimDraft(topic=topic, text=text, source_url=source_url, quote=quote)
@@ -27,12 +27,12 @@ def claim(
 def verify(
     *claims: ClaimDraft, content: str = CONTENT, searched_at: datetime = MORNING
 ) -> tuple[WebClaim, ...]:
-    """Check claims against one news page holding this content."""
+    """Check claims against one profile page holding this content."""
     page = WebResult(title="t", url=URL, content=content)
     other = WebResult(title="t", url="https://other.example/b", content="Lain.")
     topics = [
         TopicSearch(
-            topic="news", query="q", searched_at=searched_at, results=[other, page]
+            topic="profile", query="q", searched_at=searched_at, results=[other, page]
         ),
         TopicSearch(topic="risks", query="q", searched_at=searched_at, results=[]),
     ]
@@ -42,7 +42,7 @@ def verify(
 def test_claim_quoting_its_source_passes_with_site_and_access_date() -> None:
     assert verify(claim()) == (
         WebClaim(
-            topic="news",
+            topic="profile",
             text="Perseroan membuka 50 cabang baru.",
             source_url=URL,
             site="news.example",
