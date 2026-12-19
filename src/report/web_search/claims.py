@@ -1,4 +1,4 @@
-"""Keep only the drafted claims that their quoted source really backs."""
+"""Keep only the drafted claims whose source was really found and holds their numbers."""
 
 import re
 from collections import defaultdict
@@ -7,9 +7,8 @@ from itertools import islice
 from urllib.parse import urlsplit
 
 from report.web_search.records import WIB, WebClaim, WebTopic
-from report.web_search.schemas import ClaimDraft, ContextDraft, TopicSearch
+from report.web_search.schemas import ContextDraft, TopicSearch
 
-MIN_QUOTE_CHARS = 20
 MAX_CLAIMS = 10
 NUMBER = re.compile(r"\d(?:[\d.,]*\d)?")
 
@@ -17,15 +16,15 @@ NUMBER = re.compile(r"\d(?:[\d.,]*\d)?")
 def verify_claims(
     draft: ContextDraft, topics: Sequence[TopicSearch]
 ) -> tuple[WebClaim, ...]:
-    """Drop every claim its source does not back, keeping the first ones in draft order."""
-    pages: defaultdict[tuple[WebTopic, str], list[str]] = defaultdict(list)
-    for found in topics:
-        for result in found.results:
-            pages[found.topic, result.url].append(result.content)
-
+    """Drop claims with a made-up source or number, keeping the first ones in draft order."""
     accessed = {
         found.topic: found.searched_at.astimezone(WIB).date() for found in topics
     }
+    page_numbers: defaultdict[tuple[WebTopic, str], set[str]] = defaultdict(set)
+    for found in topics:
+        for result in found.results:
+            page_numbers[found.topic, result.url] |= _numbers(result.content)
+
     backed = (
         WebClaim(
             topic=claim.topic,
@@ -35,30 +34,13 @@ def verify_claims(
             accessed_on=accessed[claim.topic],
         )
         for claim in draft.claims
-        if any(
-            _backs(content, claim)
-            for content in pages.get((claim.topic, claim.source_url), [])
-        )
+        if (claim.topic, claim.source_url) in page_numbers
+        and _numbers(claim.text) <= page_numbers[claim.topic, claim.source_url]
     )
 
     return tuple(islice(backed, MAX_CLAIMS))
 
 
-def _backs(content: str, claim: ClaimDraft) -> bool:
-    """Tell whether the page holds the claim's quote, and the quote every number claimed."""
-    quote, page = _normalized(claim.quote), _normalized(content)
-    if len(quote) < MIN_QUOTE_CHARS or quote not in page:
-        return False
-
-    # Checking the quote against the page too catches a quote cut inside a number.
-    return _numbers(claim.text) <= _numbers(quote) <= _numbers(page)
-
-
-def _normalized(text: str) -> str:
-    """Fold case and collapse whitespace, which a copied quote may change."""
-    return " ".join(text.casefold().split())
-
-
 def _numbers(text: str) -> set[str]:
-    """Collect the whole numbers a text holds, separators included."""
-    return set(NUMBER.findall(text))
+    """Collect the whole numbers a text holds, reading "27,744" and "27.744" as one number."""
+    return {number.replace(",", ".") for number in NUMBER.findall(text)}

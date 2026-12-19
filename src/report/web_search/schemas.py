@@ -27,12 +27,11 @@ class TopicSearch(BaseModel):
 
 
 class ClaimDraft(BaseModel):
-    """One claim as the LLM wrote it, with the passage it says backs it."""
+    """One claim as the LLM wrote it, with the page it says the claim comes from."""
 
     topic: WebTopic
     text: str
     source_url: str
-    quote: str
 
 
 class ContextDraft(BaseModel):

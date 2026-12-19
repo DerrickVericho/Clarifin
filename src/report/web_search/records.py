@@ -12,7 +12,7 @@ WebTopic = Literal["profile", "risks"]
 
 @dataclass(frozen=True)
 class WebClaim:
-    """A sentence backed by a quote from its source, with the site and the day it was read."""
+    """A sentence written from one web page, with its site and the day it was read."""
 
     topic: WebTopic
     text: str

@@ -1,4 +1,4 @@
-"""Which drafted claims survive the check against their quoted source."""
+"""Which drafted claims survive the check against the pages they cite."""
 
 from datetime import UTC, date, datetime
 
@@ -9,19 +9,17 @@ from report.web_search.records import WebClaim, WebTopic
 from report.web_search.schemas import ClaimDraft, ContextDraft, TopicSearch, WebResult
 
 URL = "https://news.example/a"
-CONTENT = "Perseroan membuka   50 cabang baru di Jawa pada tahun ini."
-QUOTE = "membuka 50 cabang baru di Jawa"
+CONTENT = "Perseroan membuka 50 cabang baru di Jawa pada tahun ini."
 MORNING = datetime(2026, 12, 1, 3, tzinfo=UTC)
 
 
 def claim(
     text: str = "Perseroan membuka 50 cabang baru.",
-    quote: str = QUOTE,
     source_url: str = URL,
     topic: WebTopic = "profile",
 ) -> ClaimDraft:
     """Draft one claim, backed by the sample page unless told otherwise."""
-    return ClaimDraft(topic=topic, text=text, source_url=source_url, quote=quote)
+    return ClaimDraft(topic=topic, text=text, source_url=source_url)
 
 
 def verify(
@@ -39,7 +37,7 @@ def verify(
     return verify_claims(ContextDraft(claims=list(claims)), topics)
 
 
-def test_claim_quoting_its_source_passes_with_site_and_access_date() -> None:
+def test_claim_from_its_page_passes_with_site_and_access_date() -> None:
     assert verify(claim()) == (
         WebClaim(
             topic="profile",
@@ -63,11 +61,9 @@ def test_access_date_is_the_day_in_jakarta() -> None:
         pytest.param(claim(source_url="https://news.example/z"), id="unknown url"),
         pytest.param(claim(source_url="https://other.example/b"), id="other page"),
         pytest.param(claim(topic="risks"), id="url of another topic"),
-        pytest.param(claim(quote="menutup 50 cabang lama di Jawa"), id="made-up quote"),
-        pytest.param(claim(quote="50 cabang"), id="short quote"),
-        pytest.param(claim(quote="   50 cabang           "), id="padded short quote"),
-        pytest.param(claim(text="Membuka 60 cabang."), id="number not in quote"),
-        pytest.param(claim(text="Membuka 5 cabang."), id="part of a quoted number"),
+        pytest.param(claim(text="Membuka 60 cabang."), id="number not on page"),
+        pytest.param(claim(text="Membuka 5 cabang."), id="part of a number"),
+        pytest.param(claim(text="Membuka 50 dari 90 cabang."), id="one of two numbers"),
     ],
 )
 def test_unbacked_claim_is_dropped_and_others_stay(unbacked: ClaimDraft) -> None:
@@ -77,40 +73,25 @@ def test_unbacked_claim_is_dropped_and_others_stay(unbacked: ClaimDraft) -> None
 
 
 @pytest.mark.parametrize(
-    ("text", "passes"),
-    [("Ada 1.200 karyawan.", True), ("Ada 1.250 karyawan.", False)],
-)
-def test_number_with_separators_must_match_exactly(text: str, passes: bool) -> None:
-    content = "Perseroan mempekerjakan 1.200 karyawan tetap."
-    drafted = claim(text=text, quote="mempekerjakan 1.200 karyawan tetap")
-
-    assert bool(verify(drafted, content=content)) is passes
-
-
-@pytest.mark.parametrize(
-    ("text", "quote"),
+    ("page", "text", "passes"),
     [
-        ("Ada 500 cabang.", "500 cabang aktif di seluruh Indonesia"),
-        ("Ada 1 cabang.", "Perseroan mengoperasikan 1"),
+        ("1.200 karyawan", "Ada 1.200 karyawan.", True),
+        ("1,200 employees", "Ada 1.200 karyawan.", True),
+        ("owns 92.8 percent", "Memiliki 92,8 persen.", True),
+        ("worth 1,234.56 dollars", "Senilai 1.234,56 dolar.", True),
+        ("berdiri pada 1998.", "Berdiri sejak 1998.", True),
+        ("1.200 karyawan", "Ada 1.250 karyawan.", False),
+        ("1.500 cabang", "Ada 500 cabang.", False),
+        ("2.5 percent", "Sebesar 25 persen.", False),
     ],
 )
-def test_quote_cut_inside_a_number_is_dropped(text: str, quote: str) -> None:
-    content = "Perseroan mengoperasikan 1.500 cabang aktif di seluruh Indonesia."
-
-    assert verify(claim(text=text, quote=quote), content=content) == ()
-
-
-def test_number_ending_the_sentence_still_matches() -> None:
-    drafted = claim(text="Berdiri sejak 1998.", quote="Perseroan berdiri pada 1998")
-
-    assert len(verify(drafted, content="Perseroan berdiri pada 1998.")) == 1
+def test_number_must_be_on_the_page_whatever_its_separators(
+    page: str, text: str, passes: bool
+) -> None:
+    assert bool(verify(claim(text=text), content=page)) is passes
 
 
-def test_case_and_whitespace_differences_still_pass() -> None:
-    assert len(verify(claim(quote="MEMBUKA 50 cabang\n baru  di jawa"))) == 1
-
-
-def test_claim_without_numbers_needs_only_its_quote() -> None:
+def test_claim_without_numbers_needs_only_its_page() -> None:
     assert len(verify(claim(text="Perseroan berekspansi di Jawa."))) == 1
 
 
@@ -123,7 +104,7 @@ def test_first_claims_are_kept_in_order_up_to_the_limit() -> None:
 
 
 def test_dropped_claims_do_not_use_up_the_limit() -> None:
-    made_up = [claim(quote="kutipan karangan yang panjang")] * MAX_CLAIMS
+    made_up = [claim(source_url="https://news.example/z")] * MAX_CLAIMS
 
     assert len(verify(*made_up, claim())) == 1
 
