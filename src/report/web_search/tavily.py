@@ -22,6 +22,9 @@ from shared.config.settings import WebSearchSettings
 MAX_RESULTS = 5
 CHUNKS_PER_SOURCE = 3
 
+# The vendor's own company pages name no source for what they say.
+EXCLUDED_DOMAINS = ["tavily.com"]
+
 _RESULTS = TypeAdapter(list[WebResult])
 
 
@@ -46,6 +49,7 @@ def tavily_search(
                     query,
                     topic="general",
                     country="indonesia",
+                    exclude_domains=EXCLUDED_DOMAINS,
                     search_depth="advanced",
                     max_results=MAX_RESULTS,
                     chunks_per_source=CHUNKS_PER_SOURCE,

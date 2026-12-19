@@ -6,7 +6,7 @@ from datetime import UTC, datetime
 
 from report.llm.client import create_llm_clients
 from report.web_search.schemas import ClaimDraft, ContextDraft, TopicSearch, WebResult
-from report.web_search.writer import SYSTEM_PROMPT, llm_claim_writer
+from report.web_search.writer import SKILL_FILE, SYSTEM_PROMPT, llm_claim_writer
 from shared.config.llm import LLMSettings
 from tests.report.llm.test_completion import completion, fake_server
 
@@ -43,7 +43,9 @@ def test_writer_sends_company_and_results_and_parses_claims() -> None:
     assert draft == DRAFT
     (body,) = bodies
     system, user = body["messages"]  # type: ignore[misc]
-    assert system == {"role": "system", "content": SYSTEM_PROMPT}
+    assert system["role"] == "system"
+    assert system["content"].startswith(SYSTEM_PROMPT)
+    assert system["content"].endswith(SKILL_FILE.read_text("utf-8"))
     assert json.loads(user["content"]) == {
         "company": "PT Contoh Tbk",
         "searches": [

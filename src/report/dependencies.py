@@ -7,6 +7,9 @@ from fastapi import Depends
 from report.agents.intent import IntentAgent, llm_intent_agent
 from report.errors import ReportUnavailableException
 from report.llm.client import create_llm_clients
+from report.web_search.service import WebSearch
+from report.web_search.tavily import tavily_search
+from report.web_search.writer import llm_claim_writer
 from shared.resources import AppResources, get_resources
 
 
@@ -30,3 +33,16 @@ def get_intent_agent(resources: Resources) -> IntentAgent:
         resources.llm.routing.llm_intent_provider, resources.llm
     )
     return llm_intent_agent(clients, resources.tracing)
+
+
+def get_web_search(resources: Resources) -> WebSearch:
+    """Build the web search, whose missing keys only fail once it is used."""
+    clients = create_llm_clients(
+        resources.llm.routing.llm_context_provider, resources.llm
+    )
+    return WebSearch(
+        resources.redis,
+        tavily_search(resources.websearch),
+        llm_claim_writer(clients, resources.tracing),
+        resources.tracing,
+    )

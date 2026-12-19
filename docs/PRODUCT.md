@@ -96,9 +96,10 @@ The product works when all of these hold:
 4. The draft check catches a number deliberately corrupted in the draft.
 5. A banking report and a non-financial report are both produced by the same pipeline.
 
+Reports are written in English.
+
 ## Open decisions
 
 - **Which external sources are used.** Market-data API, web search, issuer publications, or none yet.
 - **How a web-found number is admitted.** Whether a figure found through web search may appear at all, and if so how code, not a model, confirms it.
 - **What counts as having a year.** Only an audited annual filing, or does the fourth-quarter interim filing suffice.
-- **Report language.** Indonesian, English, or both.

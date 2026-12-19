@@ -1,9 +1,9 @@
-"""The report endpoint over real ASGI, signed in by session, with a fake intent agent."""
+"""The report endpoint over real ASGI, signed in by session, with the LLM and the web faked."""
 
 import asyncio
 import json
 import logging
-from collections.abc import Callable, Sequence
+from collections.abc import AsyncIterator, Callable, Sequence
 from typing import Literal
 
 import pytest
@@ -13,14 +13,18 @@ from opentelemetry.sdk.trace.export import SpanExportResult
 from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
     InMemorySpanExporter,
 )
+from pydantic import SecretStr
 
 from auth.records import AccessRole
 from auth.services import UserService
 from report.agents.intent import IntentAgent
-from report.dependencies import get_intent_agent
+from report.dependencies import get_intent_agent, get_web_search
 from report.errors import LLMUnavailableException
 from report.schemas import LastYears, RequestIntent
-from shared.resources import AppResources
+from report.web_search.schemas import ClaimDraft, ContextDraft, TopicSearch, WebResult
+from report.web_search.service import CACHE_KEY, TOPIC_QUERIES, WebSearch
+from shared.config.settings import RedisSettings
+from shared.resources import AppResources, create_redis_client
 from shared.telemetry.logging import JsonFormatter
 from shared.telemetry.tracing import Tracing
 from tests.auth.test_google_login import EMAIL, google_app, sign_in
@@ -45,6 +49,7 @@ CSRF = ((b"x-clarifin-csrf", b"1"), (b"sec-fetch-site", b"same-origin"))
 API_KEY = (b"x-api-key", TEST_API_KEY.encode())
 
 Credential = Literal["session", "session-no-csrf", "api-key", "none"]
+WebSearchFactory = Callable[[], AsyncIterator[WebSearch]]
 
 
 async def resolved_agent(text: str, tool: BaseTool) -> RequestIntent:
@@ -58,6 +63,37 @@ async def not_found_agent(text: str, tool: BaseTool) -> RequestIntent:
     return RequestIntent(status="not_found")
 
 
+def faked_web_search(tracing: Tracing | None = None) -> WebSearchFactory:
+    """Build a web search that finds one page and writes one claim from it."""
+    page = WebResult(
+        title="t", url="https://news.example/a", content="Perseroan memiliki 50 cabang."
+    )
+
+    async def search(query: str) -> list[WebResult]:
+        return [page]
+
+    async def write(name: str, topics: Sequence[TopicSearch]) -> ContextDraft:
+        claim = ClaimDraft(topic="profile", text="Ada 50 cabang.", source_url=page.url)
+        return ContextDraft(claims=[claim])
+
+    async def factory() -> AsyncIterator[WebSearch]:
+        # Another database of the same Redis, so a developer's cached issuers stay untouched.
+        server = RedisSettings().redis_url.get_secret_value().rsplit("/", 1)[0]
+        redis = create_redis_client(RedisSettings(redis_url=SecretStr(f"{server}/15")))
+        try:
+            yield WebSearch(redis, search, write, tracing)
+        finally:
+            await redis.delete(
+                *(
+                    CACHE_KEY.format(topic=topic, ticker="BMRI")
+                    for topic in TOPIC_QUERIES
+                )
+            )
+            await redis.aclose()
+
+    return factory
+
+
 def post(
     body: dict[str, str],
     agent: IntentAgent,
@@ -65,6 +101,7 @@ def post(
     credential: Credential = "session",
     role: AccessRole = AccessRole.USER,
     agent_factory: Callable[[], IntentAgent] | None = None,
+    web_search_factory: WebSearchFactory | None = None,
     tracing: Tracing | None = None,
 ) -> HTTPResult:
     async def scenario() -> HTTPResult:
@@ -88,6 +125,8 @@ def post(
             app.dependency_overrides[get_intent_agent] = agent_factory or (
                 lambda: agent
             )
+            if web_search_factory is not None:
+                app.dependency_overrides[get_web_search] = web_search_factory
             return await request(
                 app,
                 json.dumps(body).encode(),
@@ -112,6 +151,32 @@ def test_report_returns_a_downloadable_pdf() -> None:
     )
     assert result.body.startswith(b"%PDF-")
     assert b"BMRI" in result.body
+
+
+def test_report_pdf_carries_verified_web_context() -> None:
+    result = post(
+        {"text": "report bank mandiri"},
+        resolved_agent,
+        web_search_factory=faked_web_search(),
+    )
+
+    assert result.status == 200
+    assert b"- Ada 50 cabang. [1]" in result.body
+    assert b"[1] news.example - accessed " in result.body
+
+
+def test_report_still_renders_when_web_search_is_unconfigured(
+    caplog: pytest.LogCaptureFixture,
+) -> None:
+    result = post({"text": "report bank mandiri"}, resolved_agent)
+
+    assert result.status == 200
+    assert b"Web information is not available." in result.body
+    (record,) = [
+        r for r in caplog.records if r.getMessage() == "web_context_unavailable"
+    ]
+    assert record.levelno == logging.ERROR
+    assert record.__dict__["status_code"] == 503
 
 
 @pytest.mark.parametrize("credential", ["api-key", "none"])
@@ -193,6 +258,26 @@ def test_report_trace_holds_request_and_resolution() -> None:
     assert "BMRI" in str(attribute(root, "output"))
     request_id = dict(result.headers)[b"x-request-id"].decode()
     assert metadata(root, "request_id") == request_id
+
+
+def test_report_trace_holds_the_web_searches() -> None:
+    exporter = InMemorySpanExporter()
+    tracing = tracing_with(exporter)
+
+    post(
+        {"text": "report bank mandiri"},
+        resolved_agent,
+        web_search_factory=faked_web_search(tracing),
+        tracing=tracing,
+    )
+
+    spans = finished(tracing, exporter)
+    (root,) = [s for s in spans if s.name == "report"]
+    searches = [s for s in spans if s.name == "web-search"]
+    assert json.loads(str(attribute(root, "output")))["web_claims"] == 1
+    assert root.context is not None
+    assert len(searches) == 2
+    assert {s.parent.span_id for s in searches if s.parent} == {root.context.span_id}
 
 
 def test_report_trace_marks_a_rejected_request(

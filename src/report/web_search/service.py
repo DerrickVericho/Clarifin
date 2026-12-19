@@ -31,7 +31,7 @@ CACHE_KEY = "websearch:v1:{topic}:{ticker}"
 CACHE_DAYS = 30
 EMPTY_CACHE_DAYS = 1
 
-# Nginx gives up on a silent request after 60 seconds; the report must still be rendered by then.
+# Nginx gives up on a report after 120 seconds, and reading the request comes before this.
 GATHER_TIMEOUT_SECONDS = 45.0
 
 

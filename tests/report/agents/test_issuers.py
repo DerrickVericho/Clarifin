@@ -1,6 +1,6 @@
 import asyncio
 
-from report.issuers import normalize_name, search_issuers
+from report.agents.issuers import normalize_name, search_issuers
 from report.records import Issuer, Period
 from report.repositories import IssuerRepository
 from tests.extraction.test_ingest import database, raw_connection, sessions

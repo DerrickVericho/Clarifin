@@ -5,7 +5,7 @@ from collections.abc import Sequence
 
 from langchain_core.tools import BaseTool, StructuredTool
 
-from report.issuers import search_issuers
+from report.agents.issuers import search_issuers
 from report.records import Issuer, IssuerCandidate
 from report.schemas import SearchIssuersArgs
 

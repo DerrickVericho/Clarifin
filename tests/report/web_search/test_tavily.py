@@ -63,6 +63,7 @@ def test_request_carries_key_and_search_parameters() -> None:
         "include_raw_content": False,
         "topic": "general",
         "country": "indonesia",
+        "exclude_domains": ["tavily.com"],
     }
     assert results == [WebResult(title="t", url="https://news.example/a", content="c")]
 
