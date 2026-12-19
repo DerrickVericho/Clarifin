@@ -53,7 +53,7 @@ class Fakes:
 
 
 def keys(ticker: str) -> dict[str, str]:
-    return {topic: f"websearch:v2:{topic}:{ticker}" for topic in ("profile", "risks")}
+    return {topic: f"websearch:v1:{topic}:{ticker}" for topic in ("profile", "risks")}
 
 
 @asynccontextmanager

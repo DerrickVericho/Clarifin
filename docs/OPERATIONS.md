@@ -97,14 +97,14 @@ Every environment variable the application reads is declared in `src/shared/conf
 
 ### Web search
 
-A report searches the web once per topic (`profile` and `risks`). Each search costs Tavily credits, so its results are cached in Redis under `websearch:v2:<topic>:<TICKER>`: for 30 days, or 1 day when nothing was found, always until midnight in Jakarta. What the model writes from them is not cached, so every report makes one writing call. A failed search is not cached either. When Redis is down, reports search every time.
+A report searches the web once per topic (`profile` and `risks`). Each search costs Tavily credits, so its results are cached in Redis under `websearch:v1:<topic>:<TICKER>`: for 30 days, or 1 day when nothing was found, always until midnight in Jakarta. What the model writes from them is not cached, so every report makes one writing call. A failed search is not cached either. When Redis is down, reports search every time.
 
 Search and writing together get 45 seconds (`GATHER_TIMEOUT_SECONDS` in `report/web_search/service.py`); past that the report is sent without web context. Results that arrived in time stay cached, so a second try is faster.
 
 To search an issuer again before its results expire, for example after a change of name or a major event, delete its keys:
 
 ```powershell
-docker compose exec redis redis-cli DEL websearch:v2:profile:<TICKER> websearch:v2:risks:<TICKER>
+docker compose exec redis redis-cli DEL websearch:v1:profile:<TICKER> websearch:v1:risks:<TICKER>
 ```
 
 A change to a query or a search parameter raises the version in the key (`CACHE_KEY` in the same file), so every issuer is searched again on its next report and the old keys expire on their own. A change to the writing style (`report/web_search/SKILL.md`) or to the model needs no new version; under Compose it takes effect after the backend is rebuilt or recreated.
