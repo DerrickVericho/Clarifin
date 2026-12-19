@@ -1,6 +1,6 @@
 # Observability
 
-What Clarifin emits for monitoring: logs, metrics, and traces of the language-model work behind a report. This is a contract for whatever collects it. The collection stack (OTel Collector, Loki, Prometheus, Grafana) is the `ClarifinObservability` repo; how it stores and shows this output is documented there.
+What Clarifin emits for monitoring: logs, metrics, and traces of the language-model and web-search work behind a report. This is a contract for whatever collects it. The collection stack (OTel Collector, Loki, Prometheus, Grafana) is the `ClarifinObservability` repo; how it stores and shows this output is documented there.
 
 ## Outputs
 
@@ -103,21 +103,27 @@ Prompts and request text are never logged.
 
 - WARNING `llm_fallback` when a provider is unreachable, timed out or answered 5xx and the next one is tried: `provider`, `next_provider`, `error_type` (the OpenAI client's exception class, such as `APIConnectionError` or `APITimeoutError`).
 - INFO `llm_answered` when a provider produced the answer: `provider`.
+- ERROR `web_context_unavailable` when a report is sent without web context, with the traceback: `error_code` (`WEB_SEARCH_UNAVAILABLE` for the search or the time limit, `LLM_UNAVAILABLE` for the writer), `error_type` (the exception class; `TimeoutError` means the time limit) and `status_code` (503, the status the failure stands for). The request itself still answers 200, so HTTP metrics do not show it.
+- WARNING `web_search_cache_unavailable` when Redis could not serve or keep a search: `error_type`. The report searches without the cache.
+- WARNING `web_search_not_configured` and `gemini_not_configured`, once at start-up, when `TAVILY_API_KEY` or `GEMINI_API_KEY` is missing.
 - With tracing on, every line a report request writes once its trace has started also carries `trace_id`, the Langfuse trace id of that request, so a log line found in Loki opens its trace. That includes the request's `application_rejection` or `application_failure` and its `request_completed`. The request middleware clears it when the request ends, so other requests' lines have no `trace_id` field at all.
 
 ## Traces
 
-Only the language-model work of `POST /v1/report` is traced, to Langfuse. Each request is one trace:
+Only the language-model and web-search work of `POST /v1/report` is traced, to Langfuse. Each request is one trace:
 
 ```
-report                 input: request text · output: resolved ticker and years · metadata: request_id
-└─ llm-attempt         one per provider tried · metadata: provider, model
-   ├─ generation       one per model call, with prompt, reply, model and token counts
-   └─ tool             one per tool call, e.g. search_issuers, with its query and reply
+report                 input: request text · output: resolved ticker and years, number of web claims printed · metadata: request_id
+├─ llm-attempt         reading the request, one per provider tried · metadata: provider, model
+│  ├─ generation       one per model call, with prompt, reply, model and token counts
+│  └─ tool             one per tool call, e.g. search_issuers, with its query and reply
+├─ web-search          one per topic · input: query · output: URLs found · metadata: topic, cache (hit or miss)
+└─ llm-attempt         writing the web context, as above but without tools
 ```
 
 - **Failures.** A `report` or `llm-attempt` span whose block raises is marked `ERROR` with the application error code (`ISSUER_NOT_FOUND`, `LLM_UNAVAILABLE`) or, for any other exception, its class name only; the exception's text and stack trace are not exported, since they may hold request data. A failed generation or tool call is recorded by Langfuse's LangChain handler, which keeps the error's text, such as the provider's error reply. With `LLM_INTENT_PROVIDER=auto` a fallback shows as a failed `llm-attempt` followed by a successful one under a root that succeeded.
-- **What leaves the server.** The request text, prompts, model replies and tool results go to Langfuse; the caller's email, principal and API key do not. Spans carry the environment (`APP_ENV` in lower case) and the release (the app version).
+- **Failed web context.** A failed search marks its `web-search` span `ERROR`, and a failed writer its `llm-attempt`, under a root that succeeded. Overrunning the time limit cancels the work without marking either span; the log event says so.
+- **What leaves the server.** The request text, prompts (the web pages found included), model replies and tool results go to Langfuse; the caller's email, principal and API key do not. Spans carry the environment (`APP_ENV` in lower case) and the release (the app version).
 - **Isolation.** Langfuse's tracer provider is its own: HTTP, database and Redis spans, when they arrive, will not reach Langfuse. Every Langfuse call goes through the client the app built, found by its public key, never through Langfuse's process-wide default client.
 - **Tests** never reach Langfuse: the test fixture clears the `LANGFUSE_*` variables and stops that settings group reading `.env`, and tracing tests keep spans in memory.
 
