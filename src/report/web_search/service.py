@@ -31,7 +31,7 @@ CACHE_KEY = "websearch:v1:{topic}:{ticker}"
 CACHE_DAYS = 30
 EMPTY_CACHE_DAYS = 1
 
-# Nginx gives up on a report after 120 seconds, and reading the request comes before this.
+# Nginx gives up on a report after 180 seconds, and reading the request comes before this.
 GATHER_TIMEOUT_SECONDS = 45.0
 
 
@@ -57,7 +57,10 @@ class WebSearch:
             async with asyncio.timeout(GATHER_TIMEOUT_SECONDS):
                 topics = await self._search_topics(ticker, entity_name)
                 draft = await self.write(entity_name, topics)
-        except (AppException, TimeoutError) as error:
+
+            return WebContext(verify_claims(draft, topics), unavailable=False)
+        # Vendors and models fail in unforeseen ways, and none of them may cost the user the report.
+        except Exception as error:
             failure = (
                 type(error)
                 if isinstance(error, AppException)
@@ -73,8 +76,6 @@ class WebSearch:
                 exc_info=error,
             )
             return WebContext((), unavailable=True)
-
-        return WebContext(verify_claims(draft, topics), unavailable=False)
 
     async def _search_topics(self, ticker: str, entity_name: str) -> list[TopicSearch]:
         """Search every topic at once, failing when any of them fails."""

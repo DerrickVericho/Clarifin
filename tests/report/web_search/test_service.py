@@ -255,6 +255,37 @@ def test_writer_failure_is_marked_unavailable(caplog: pytest.LogCaptureFixture) 
     assert unavailable_record(caplog).__dict__["error_code"] == "LLM_UNAVAILABLE"
 
 
+@pytest.mark.parametrize("broken", ["search", "cache", "write", "verify"])
+def test_unexpected_failure_is_marked_unavailable(
+    broken: str, caplog: pytest.LogCaptureFixture
+) -> None:
+    # A lone surrogate cannot be stored as JSON, and an unclosed bracket is no valid host.
+    page = PAGE.model_copy(
+        update={"cache": {"content": "\ud83d"}, "verify": {"url": "http://[bad/x"}}.get(
+            broken, {}
+        )
+    )
+    draft = BACKED.model_copy(update={"source_url": page.url})
+
+    async def search(query: str) -> list[WebResult]:
+        if broken == "search":
+            raise TypeError("vendor surprise")
+        return [page]
+
+    async def write(name: str, topics: Sequence[TopicSearch]) -> ContextDraft:
+        if broken == "write":
+            raise IndexError("no choices")
+        return ContextDraft(claims=[draft])
+
+    async def scenario(redis: Redis, ticker: str) -> WebContext:
+        return await WebSearch(redis, search, write).gather(ticker, NAME)
+
+    assert with_redis(scenario) == WebContext((), unavailable=True)
+    record = unavailable_record(caplog)
+    assert record.__dict__["error_code"] == "WEB_SEARCH_UNAVAILABLE"
+    assert record.__dict__["status_code"] == 503
+
+
 @pytest.mark.parametrize("slow", ["search", "write"])
 def test_running_out_of_time_is_marked_unavailable(
     slow: str, monkeypatch: pytest.MonkeyPatch, caplog: pytest.LogCaptureFixture

@@ -10,13 +10,16 @@ from report.web_search.records import WIB, WebClaim, WebTopic
 from report.web_search.schemas import ContextDraft, TopicSearch
 
 MAX_CLAIMS = 10
+
+# A page may try to plant its own link in the report; sources are printed from found URLs only.
+LINK = re.compile(r"://|www\.", re.IGNORECASE)
 NUMBER = re.compile(r"\d(?:[\d.,]*\d)?")
 
 
 def verify_claims(
     draft: ContextDraft, topics: Sequence[TopicSearch]
 ) -> tuple[WebClaim, ...]:
-    """Drop claims with a made-up source or number, keeping the first ones in draft order."""
+    """Drop claims with a made-up source or number or with a link, keeping the first ones in draft order."""
     accessed = {
         found.topic: found.searched_at.astimezone(WIB).date() for found in topics
     }
@@ -35,6 +38,7 @@ def verify_claims(
         )
         for claim in draft.claims
         if (claim.topic, claim.source_url) in page_numbers
+        and not LINK.search(claim.text)
         and _numbers(claim.text) <= page_numbers[claim.topic, claim.source_url]
     )
 

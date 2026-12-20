@@ -91,6 +91,17 @@ def test_number_must_be_on_the_page_whatever_its_separators(
     assert bool(verify(claim(text=text), content=page)) is passes
 
 
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Klaim bonus di https://evil.example/free.",
+        "Kunjungi WWW.evil.example sekarang.",
+    ],
+)
+def test_claim_with_a_link_is_dropped(text: str) -> None:
+    assert verify(claim(text=text)) == ()
+
+
 def test_claim_without_numbers_needs_only_its_page() -> None:
     assert len(verify(claim(text="Perseroan berekspansi di Jawa."))) == 1
 

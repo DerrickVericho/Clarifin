@@ -22,8 +22,13 @@ def resolved(entity_name: str = "PT Contoh (Persero) Tbk.") -> ResolvedRequest:
     )
 
 
-def claim(text: str, url: str, topic: WebTopic = "profile") -> WebClaim:
-    return WebClaim(topic, text, url, url.split("/")[2], date(2026, 12, 1))
+def claim(
+    text: str,
+    url: str,
+    topic: WebTopic = "profile",
+    accessed_on: date = date(2026, 12, 1),
+) -> WebClaim:
+    return WebClaim(topic, text, url, url.split("/")[2], accessed_on)
 
 
 def shown_lines(pdf: bytes) -> list[str]:
@@ -95,6 +100,23 @@ def test_claims_are_grouped_by_topic_with_numbered_sources() -> None:
     ]
 
 
+def test_page_found_on_two_days_is_listed_with_both_dates() -> None:
+    url = "https://news.example/a"
+    context = WebContext(
+        (claim("Satu.", url), claim("Dua.", url, "risks", date(2026, 12, 9))),
+        unavailable=False,
+    )
+
+    lines = shown_lines(render_report(resolved(), context))
+
+    assert "- Satu. [1]" in lines
+    assert "- Dua. [2]" in lines
+    assert lines[-2:] == [
+        "[1] news.example - accessed 2026-12-01 - https://news.example/a",
+        "[2] news.example - accessed 2026-12-09 - https://news.example/a",
+    ]
+
+
 def test_topic_without_claims_has_no_heading() -> None:
     context = WebContext((claim("Satu.", "https://a.example/a"),), unavailable=False)
 
@@ -109,6 +131,31 @@ def test_long_source_url_is_shown_whole() -> None:
 
     assert max(map(len, lines)) <= 80
     assert url in "".join(lines)
+
+
+def test_capital_heavy_url_stays_inside_the_page() -> None:
+    url = "https://a.example/" + "LAPORAN%20TAHUNAN%20" * 8
+    pdf = render_report(resolved(), WebContext((claim("Satu.", url),), False))
+    # Helvetica advance widths per 1000 units; anything else here is at most 722 wide.
+    widths = {
+        "%": 889,
+        "0": 556,
+        "2": 556,
+        "L": 556,
+        "T": 611,
+        "P": 667,
+        "A": 667,
+        "O": 778,
+    }
+
+    (size,) = re.findall(rb"/F1 (\d+) Tf", pdf)
+    widest = max(
+        sum(widths.get(character, 722) for character in line) * int(size) / 1000
+        for line in shown_lines(pdf)
+        if "%20" in line
+    )
+
+    assert 56 + widest <= 595
 
 
 def test_unavailable_context_says_so() -> None:

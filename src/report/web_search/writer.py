@@ -32,7 +32,7 @@ guide below.
 - Give each claim the topic it belongs to and the url of the one page it comes from, \
 copied exactly, from the results of that same topic.
 - Use a number only if it is written in that page's content. Keep its unit and what it \
-counts unchanged, and never calculate, round or convert.
+counts unchanged, write it in digits, never as a word, and never calculate, round or convert.
 - When pages disagree, use the most recent one. State the year a fact refers to when the \
 page gives it.
 - Leave out financial statement figures such as revenue, profit or assets, and any \

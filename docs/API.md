@@ -160,7 +160,7 @@ Answers a free-text report request with a PDF. **The PDF is a placeholder for no
 
 The request is resolved first: it reads which issuer and which fiscal years a free-text report request asks for. A language model reads the sentence and may only pick an issuer that the issuer search returned from stored filings; the years are computed in code from those filings, never by the model.
 
-The web context covers two topics, the company's profile and its key risks, in English. Each statement carries the number of its source, and the sources are listed at the end with site, access date and URL. A statement is printed only when its source is a page the search returned and every number in it appears on that page; this does not prove that the page itself is right.
+The web context covers two topics, the company's profile and its key risks, in English. Each statement carries the number of its source, and the sources are listed at the end with site, access date and URL. A statement is printed only when its source is a page the search returned and every number it writes in digits appears on that page; this does not prove that the page itself is right.
 
 Web context never fails the request. When the search or the model that writes it is unavailable or too slow, the answer is still 200 and the PDF says "Web information is not available."; when nothing passes the check it says "No verified web information was found.". `WEB_SEARCH_UNAVAILABLE` therefore appears only in the server's log, never in a response. Expect the first request for an issuer to take longer than later ones, which reuse the search results.
 

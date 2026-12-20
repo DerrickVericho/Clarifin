@@ -4,7 +4,9 @@ import re
 import textwrap
 from collections.abc import Sequence
 
-LINE_CHARACTERS = 80
+# Together these keep a full line inside the page, even in a URL full of capitals.
+FONT_SIZE = 10
+LINE_CHARACTERS = 75
 LINES_PER_PAGE = 36
 
 
@@ -37,7 +39,7 @@ def text_document(paragraphs: Sequence[str]) -> bytes:
     ]
     for number, page in zip(page_numbers, pages, strict=True):
         shown = b"\n".join(b"(%s) Tj T*" % _escape(line) for line in page)
-        content = b"BT /F1 12 Tf 20 TL 56 780 Td\n" + shown + b"\nET"
+        content = b"BT /F1 %d Tf 20 TL 56 780 Td\n" % FONT_SIZE + shown + b"\nET"
         objects += [
             (
                 b"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842]"

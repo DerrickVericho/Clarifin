@@ -6,13 +6,13 @@ import logging
 from collections.abc import Sequence
 
 from langchain_core.callbacks import BaseCallbackHandler
-from langchain_core.exceptions import OutputParserException
+from langchain_core.exceptions import LangChainException
 from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 from langchain_openai import ChatOpenAI
-from openai import APIConnectionError, APIError, InternalServerError
-from pydantic import BaseModel, ValidationError
+from openai import APIConnectionError, APIError, InternalServerError, OpenAIError
+from pydantic import BaseModel
 
 from report.errors import LLMUnavailableException
 from report.llm.client import ProviderClient
@@ -57,7 +57,8 @@ async def complete_with_fallback[M: BaseModel](
                     "error_type": _openai_error_name(error),
                 },
             )
-        except (APIError, ValidationError, OutputParserException) as error:
+        # Cut-off, filtered, refused, empty and malformed answers, besides rejected requests.
+        except (OpenAIError, LangChainException, ValueError) as error:
             raise LLMUnavailableException() from error
         else:
             logger.info("llm_answered", extra={"provider": client.provider})

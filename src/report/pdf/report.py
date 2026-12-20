@@ -4,7 +4,7 @@ import re
 
 from report.pdf.document import text_document
 from report.schemas import ResolvedRequest
-from report.web_search.records import WebContext, WebTopic
+from report.web_search.records import WebClaim, WebContext, WebTopic
 
 TOPIC_TITLES: dict[WebTopic, str] = {
     "profile": "Company profile",
@@ -53,22 +53,24 @@ def _web_paragraphs(context: WebContext) -> list[str]:
         title: [claim for claim in context.claims if claim.topic == topic]
         for topic, title in TOPIC_TITLES.items()
     }
-    cited = {
-        claim.source_url: claim for claims in by_topic.values() for claim in claims
-    }
-    numbers = {url: number for number, url in enumerate(cited, start=1)}
+    cited = dict.fromkeys(
+        _source(claim) for claims in by_topic.values() for claim in claims
+    )
+    numbers = {source: number for number, source in enumerate(cited, start=1)}
 
     paragraphs: list[str] = []
     for title, claims in by_topic.items():
         if claims:
             paragraphs += ["", title]
             paragraphs += [
-                f"- {claim.text} [{numbers[claim.source_url]}]" for claim in claims
+                f"- {claim.text} [{numbers[_source(claim)]}]" for claim in claims
             ]
 
     paragraphs += ["", "Sources"]
-    paragraphs += [
-        f"[{numbers[url]}] {claim.site} - accessed {claim.accessed_on} - {url}"
-        for url, claim in cited.items()
-    ]
+    paragraphs += [f"[{number}] {source}" for source, number in numbers.items()]
     return paragraphs
+
+
+def _source(claim: WebClaim) -> str:
+    """Describe where and when a claim was found; the same page on another day is another source."""
+    return f"{claim.site} - accessed {claim.accessed_on} - {claim.source_url}"

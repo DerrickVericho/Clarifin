@@ -172,6 +172,27 @@ def test_invalid_final_json_is_unavailable() -> None:
         asyncio.run(complete_with_fallback(clients, USER, [], RequestIntent, 1))
 
 
+@pytest.mark.parametrize(
+    ("message", "finish_reason"),
+    [
+        pytest.param({"content": '{"status":'}, "length", id="cut off"),
+        pytest.param({"content": ""}, "content_filter", id="filtered"),
+        pytest.param({"content": None, "refusal": "no"}, "stop", id="refused"),
+        pytest.param({"content": ""}, "stop", id="empty"),
+    ],
+)
+def test_unfinished_answer_is_unavailable(
+    message: dict[str, object], finish_reason: str
+) -> None:
+    body = completion(message).json()
+    body["choices"][0]["finish_reason"] = finish_reason
+    http = fake_server([httpx2.Response(200, json=body)], [], [])
+    clients = create_llm_clients("vllm", LLMSettings(), http)
+
+    with pytest.raises(LLMUnavailableException):
+        asyncio.run(complete_with_fallback(clients, USER, [], RequestIntent, 1))
+
+
 def test_server_error_is_unavailable() -> None:
     http = httpx2.AsyncClient(
         transport=httpx2.MockTransport(lambda _: httpx2.Response(500))
