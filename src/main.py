@@ -21,6 +21,7 @@ from shared.telemetry.metrics import (
     instrument_app,
 )
 from shared.telemetry.tracing import Tracing, create_tracing
+from shared.validation import validate_key
 
 
 def create_app(
@@ -39,6 +40,7 @@ def create_app(
         configure_logging(config.app.app_env)
         engine = await create_database_engine(config.database)
         redis = create_redis_client(config.redis)
+        validate_key(config)
 
         application.state.resources = AppResources(
             engine=engine,
@@ -48,6 +50,7 @@ def create_app(
             auth=config.auth,
             llm=config.llm,
             tracing=tracer,
+            websearch=config.websearch,
         )
         try:
             yield

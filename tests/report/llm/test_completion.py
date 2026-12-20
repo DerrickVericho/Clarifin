@@ -15,9 +15,9 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
 )
 from pydantic import SecretStr
 
-from report.agents.llm import complete_with_fallback
-from report.agents.llm_client import create_llm_clients
 from report.errors import LLMUnavailableException
+from report.llm.client import create_llm_clients
+from report.llm.completion import complete_with_fallback
 from report.schemas import RequestIntent, SearchIssuersArgs
 from shared.config.llm import (
     GeminiSettings,
@@ -99,7 +99,7 @@ USER = [HumanMessage("x")]
 def test_each_provider_uses_its_own_endpoint_and_model() -> None:
     bodies: list[dict[str, object]] = []
     urls: list[str] = []
-    replies = [completion({"content": '{"status":"not_a_report"}'})] * 4
+    replies = [completion({"content": '{"status":"not_a_report"}'})] * 2
     settings = LLMSettings(
         vllm=VLLMSettings(vllm_model="local"),
         gemini=GeminiSettings(gemini_api_key=SecretStr("k"), gemini_model="g"),
@@ -112,10 +112,10 @@ def test_each_provider_uses_its_own_endpoint_and_model() -> None:
         asyncio.run(complete_with_fallback(clients, USER, [], RequestIntent, 1))
 
     assert urls[0].startswith("http://127.0.0.1:8000/v1/")
-    assert urls[2].startswith(
+    assert urls[1].startswith(
         "https://generativelanguage.googleapis.com/v1beta/openai/"
     )
-    assert [body["model"] for body in bodies] == ["local", "local", "g", "g"]
+    assert [body["model"] for body in bodies] == ["local", "g"]
 
 
 def test_tool_call_then_final_answer() -> None:
@@ -150,10 +150,43 @@ def test_exceeding_tool_rounds_is_unavailable() -> None:
         asyncio.run(complete_with_fallback(clients, USER, [ECHO], RequestIntent, 2))
 
 
-def test_invalid_final_json_is_unavailable() -> None:
+def test_without_tools_only_the_structured_call_is_made() -> None:
+    bodies: list[dict[str, object]] = []
     http = fake_server(
-        [completion({"content": "ok"}), completion({"content": "not json"})], [], []
+        [completion({"content": '{"status":"not_a_report"}'})], bodies, []
     )
+    clients = create_llm_clients("vllm", LLMSettings(), http)
+
+    intent = asyncio.run(complete_with_fallback(clients, USER, [], RequestIntent, 1))
+
+    assert intent == RequestIntent(status="not_a_report")
+    assert len(bodies) == 1
+    assert bodies[0]["response_format"]["type"] == "json_schema"  # type: ignore[index]
+
+
+def test_invalid_final_json_is_unavailable() -> None:
+    http = fake_server([completion({"content": "not json"})], [], [])
+    clients = create_llm_clients("vllm", LLMSettings(), http)
+
+    with pytest.raises(LLMUnavailableException):
+        asyncio.run(complete_with_fallback(clients, USER, [], RequestIntent, 1))
+
+
+@pytest.mark.parametrize(
+    ("message", "finish_reason"),
+    [
+        pytest.param({"content": '{"status":'}, "length", id="cut off"),
+        pytest.param({"content": ""}, "content_filter", id="filtered"),
+        pytest.param({"content": None, "refusal": "no"}, "stop", id="refused"),
+        pytest.param({"content": ""}, "stop", id="empty"),
+    ],
+)
+def test_unfinished_answer_is_unavailable(
+    message: dict[str, object], finish_reason: str
+) -> None:
+    body = completion(message).json()
+    body["choices"][0]["finish_reason"] = finish_reason
+    http = fake_server([httpx2.Response(200, json=body)], [], [])
     clients = create_llm_clients("vllm", LLMSettings(), http)
 
     with pytest.raises(LLMUnavailableException):
@@ -225,7 +258,7 @@ def run_fallback(
 
 
 def test_auto_falls_back_when_vllm_refuses(caplog: pytest.LogCaptureFixture) -> None:
-    caplog.set_level(logging.INFO, logger="report.agents.llm")
+    caplog.set_level(logging.INFO, logger="report.llm")
     http = two_providers(refuse, [completion({"content": "ok"}), ANSWER], [])
 
     intent = run_fallback("auto", AUTO, http)
@@ -244,7 +277,7 @@ def test_auto_falls_back_when_vllm_refuses(caplog: pytest.LogCaptureFixture) -> 
 
 
 def test_auto_falls_back_on_read_timeout(caplog: pytest.LogCaptureFixture) -> None:
-    caplog.set_level(logging.INFO, logger="report.agents.llm")
+    caplog.set_level(logging.INFO, logger="report.llm")
 
     def stall(request: httpx2.Request) -> httpx2.Response:
         raise httpx2.ReadTimeout("slow", request=request)
@@ -316,6 +349,13 @@ def test_auto_without_gemini_key_is_unavailable() -> None:
 
     with pytest.raises(LLMUnavailableException):
         run_fallback("auto", settings, http)
+
+
+def test_no_configured_provider_is_unavailable_when_asked() -> None:
+    clients = create_llm_clients("gemini", LLMSettings())
+
+    with pytest.raises(LLMUnavailableException):
+        asyncio.run(complete_with_fallback(clients, USER, [], RequestIntent, 1))
 
 
 def test_both_providers_down_is_unavailable() -> None:

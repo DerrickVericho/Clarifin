@@ -8,10 +8,10 @@ from opentelemetry.sdk.trace.export.in_memory_span_exporter import (
 )
 
 from report.agents.intent import SYSTEM_PROMPT, llm_intent_agent
-from report.agents.llm_client import create_llm_clients
+from report.llm.client import create_llm_clients
 from report.schemas import RequestIntent, SearchIssuersArgs
 from shared.config.llm import LLMSettings
-from tests.report.agents.test_llm import completion, fake_server, tool_call
+from tests.report.llm.test_completion import completion, fake_server, tool_call
 from tests.shared.telemetry.test_tracing import finished, tracing_with
 
 

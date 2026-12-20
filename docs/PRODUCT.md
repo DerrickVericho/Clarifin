@@ -33,7 +33,10 @@ They get back one of two things:
 6. **Commentary from disclosures** — one-off items, write-offs, segment notes, drawn from the issuer's own prose.
 7. **Market context** — valuation multiples and peer comparison, only when a market-data source is in use (see Open decisions).
 8. **Charts** — drawn from the same tables the narrative cites.
-9. **Sources** — every figure in the report listed with where it came from.
+9. **Web context** — what the company does and its key risks, as found on the web, each statement with its source.
+10. **Sources** — every figure in the report listed with where it came from.
+
+Reports are written in English.
 
 ## Where the data comes from
 
@@ -41,7 +44,8 @@ They get back one of two things:
 |---|---|---|
 | IDX filings (XBRL), uploaded into Clarifin | Financial statements, issuer profile, reporting basis | In use |
 | Market-data API | Share prices, shares outstanding, market capitalisation | Open |
-| Web search | News, corporate actions, context the filings do not hold | Open |
+| Web search | The company's profile and key risks, beyond what the filings hold | In use |
+| News | Recent events and corporate actions. Reporting cannot be verified in code, so news stays out of the report and may become a separate service | Open |
 | Issuer publications | Annual report and public expose prose: strategy, guidance, segments | Open |
 
 Filings are the backbone: every report starts from them. Other sources add context and market figures around them; none of them replaces a filed figure.
@@ -55,6 +59,7 @@ Every number in a report is one of:
 - **Filed** — read from a filing, traceable to the filing, statement and period.
 - **Computed** — calculated in code from filed or fetched numbers.
 - **Fetched** — retrieved by code from an external source, labelled with the source and the access date.
+- **Found on the web** — part of a statement a model wrote from a web page. Code keeps the statement only when the page was really found and the number is on it, and the report prints the site and access date. It is never mixed with filed figures, and the model is told to leave out financial-statement figures.
 
 Models read the request, read prose, write prose, and check the draft against the computed table. A sentence whose number does not match the table is sent back for revision rather than published.
 
@@ -98,7 +103,5 @@ The product works when all of these hold:
 
 ## Open decisions
 
-- **Which external sources are used.** Market-data API, web search, issuer publications, or none yet.
-- **How a web-found number is admitted.** Whether a figure found through web search may appear at all, and if so how code, not a model, confirms it.
+- **Which further external sources are used.** Market-data API, issuer publications, news, or none of them.
 - **What counts as having a year.** Only an audited annual filing, or does the fourth-quarter interim filing suffice.
-- **Report language.** Indonesian, English, or both.

@@ -23,6 +23,8 @@ dependencies = [
     "openai>=3.66.0",
     "langchain-openai>=1.8.8",
     "langfuse>=5.3,<6",
+    "tavily-python>=0.8.5",
+    "httpx>=0.29.0",
 ]
 
 [dependency-groups]
@@ -46,9 +48,10 @@ explicit_package_bases = true
 mypy_path = "src"
 plugins = ["pydantic.mypy"]
 
-# Authlib ships no type information; auth/google.py keeps it behind typed functions.
+# Neither ships type information; auth/google.py and report/web_search/tavily.py keep them
+# behind typed functions.
 [[tool.mypy.overrides]]
-module = ["authlib.*"]
+module = ["authlib.*", "tavily.*"]
 ignore_missing_imports = true
 
 [tool.pydantic-mypy]

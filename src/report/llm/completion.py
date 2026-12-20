@@ -1,4 +1,4 @@
-"""Run a LangChain tool loop on each provider in turn, falling back when one is unreachable."""
+"""Ask each provider in turn for a structured answer, letting it call tools first if it has any."""
 
 from __future__ import annotations
 
@@ -6,16 +6,16 @@ import logging
 from collections.abc import Sequence
 
 from langchain_core.callbacks import BaseCallbackHandler
-from langchain_core.exceptions import OutputParserException
+from langchain_core.exceptions import LangChainException
 from langchain_core.messages import AIMessage, BaseMessage, ToolMessage
 from langchain_core.runnables import RunnableConfig
 from langchain_core.tools import BaseTool
 from langchain_openai import ChatOpenAI
-from openai import APIConnectionError, APIError, InternalServerError
-from pydantic import BaseModel, ValidationError
+from openai import APIConnectionError, APIError, InternalServerError, OpenAIError
+from pydantic import BaseModel
 
 from report.errors import LLMUnavailableException
-from report.records import ProviderClient
+from report.llm.client import ProviderClient
 from shared.telemetry.tracing import Tracing, langchain_callbacks, span
 
 logger = logging.getLogger(__name__)
@@ -57,7 +57,8 @@ async def complete_with_fallback[M: BaseModel](
                     "error_type": _openai_error_name(error),
                 },
             )
-        except (APIError, ValidationError, OutputParserException) as error:
+        # Cut-off, filtered, refused, empty and malformed answers, besides rejected requests.
+        except (OpenAIError, LangChainException, ValueError) as error:
             raise LLMUnavailableException() from error
         else:
             logger.info("llm_answered", extra={"provider": client.provider})
@@ -83,15 +84,35 @@ async def _complete[M: BaseModel](
     max_rounds: int,
     callbacks: Sequence[BaseCallbackHandler],
 ) -> M:
-    """Run the tool rounds and the final structured call without translating errors."""
-    by_name = {tool.name: tool for tool in tools}
-    chat = llm.bind_tools(tools) if tools else llm
+    """Run the tool rounds, if any, and the structured call without translating errors."""
     config: RunnableConfig = {"callbacks": list(callbacks)}
+
+    if tools:
+        await _run_tool_rounds(llm, messages, tools, max_rounds, config)
+
+    structured = llm.with_structured_output(response_model, method="json_schema")
+    answer = await structured.ainvoke(messages, config)
+    if not isinstance(answer, response_model):
+        raise LLMUnavailableException("The language model answered in the wrong shape")
+
+    return answer
+
+
+async def _run_tool_rounds(
+    llm: ChatOpenAI,
+    messages: list[BaseMessage],
+    tools: Sequence[BaseTool],
+    max_rounds: int,
+    config: RunnableConfig,
+) -> None:
+    """Let the model call tools until it stops, adding each call and result to the messages."""
+    by_name = {tool.name: tool for tool in tools}
+    chat = llm.bind_tools(tools)
 
     for _ in range(max_rounds):
         reply = await chat.ainvoke(messages, config)
         if not isinstance(reply, AIMessage) or not reply.tool_calls:
-            break
+            return
 
         messages.append(reply)
         for call in reply.tool_calls:
@@ -104,12 +125,5 @@ async def _complete[M: BaseModel](
                 )
             )
             messages.append(result)
-    else:
-        raise LLMUnavailableException("The language model kept calling tools")
 
-    structured = llm.with_structured_output(response_model, method="json_schema")
-    answer = await structured.ainvoke(messages, config)
-    if not isinstance(answer, response_model):
-        raise LLMUnavailableException("The language model answered in the wrong shape")
-
-    return answer
+    raise LLMUnavailableException("The language model kept calling tools")

@@ -8,11 +8,11 @@ How the backend is built. Callers need only [API.md](API.md); running it is in [
 
 `src/router.py` gathers every feature router under one `APIRouter(prefix="/v1")` and, with the health router, into the single `router` that `main.py` registers, so a new feature adds one line there; `/health`, `/health/db` and `/health/vllm` stay unversioned because container health checks call them.
 
-The lifespan stores one frozen `AppResources` (engine, session factory, upload limits, Redis client, auth settings, LLM settings and the Langfuse tracing client, or none without keys) on `app.state.resources` and clears it at shutdown; `shared.resources.get_resources` is the only reader of `app.state` and returns nothing outside that lifetime.
+The lifespan stores one frozen `AppResources` (engine, session factory, upload limits, Redis client, auth settings, LLM settings, web search settings and the Langfuse tracing client, or none without keys) on `app.state.resources` and clears it at shutdown; `shared.resources.get_resources` is the only reader of `app.state` and returns nothing outside that lifetime.
 
 ### Settings
 
-A root `Settings` model holds the setting groups as `app`, `database`, `redis`, `auth`, `upload`, `telemetry`, `langfuse` and `llm`; `create_app()` reads it once through `get_settings()`, cached with `functools.lru_cache`, unless a test passes its own `Settings`, and hands each group to the code that needs it. Each group reads the committed `config.env` first and the local `.env` after it, so `.env` wins. A test that changes the environment constructs a settings class directly. The variables themselves are listed in [OPERATIONS.md](OPERATIONS.md#configuration).
+A root `Settings` model holds the setting groups as `app`, `database`, `redis`, `auth`, `upload`, `telemetry`, `langfuse`, `llm` and `websearch`; `create_app()` reads it once through `get_settings()`, cached with `functools.lru_cache`, unless a test passes its own `Settings`, and hands each group to the code that needs it. Each group reads the committed `config.env` first and the local `.env` after it, so `.env` wins. A test that changes the environment constructs a settings class directly. The variables themselves are listed in [OPERATIONS.md](OPERATIONS.md#configuration).
 
 ## Upload flow
 
@@ -31,6 +31,18 @@ The service validates every member before extraction, extracts to a per-request 
 The service translates infrastructure or unexpected failures into safe Extraction error classes and never imports FastAPI. It classifies database errors by SQLSTATE because the asyncpg dialect reports server-side connection, resource and shutdown errors as a generic `DBAPIError`: class `08` (connection), `53` (insufficient resources) and `57P` (shutdown or startup) become 503, as does `ENOSPC`; any other OS or database error, including a rejected insert, becomes 500 `INGEST_FAILED`. Filing parsing depends only on application error types, never on FastAPI or SQL.
 
 The four database tables have SQLAlchemy mappings in `shared/models/financial_report.py`, including database-generated IDs and timestamps. `role` follows its existing composite primary key `(filing_id, role_code)` and has no `id` column. Typed parser records live in `parser/models.py`, and the stored filing result with child counts lives in `records.py`. The endpoint converts the result to Pydantic models in `schemas.py` for response validation, serialization and OpenAPI. The response boundary converts database JSONB warnings to the API list without making the repository depend on HTTP. `db/schema.sql` is generated from the migrations (see [schema/SCHEMA.md](schema/SCHEMA.md) section 8).
+
+## Report flow
+
+The report flow is router → `ReportRequestService.prepare` → intent agent and year planning → `WebSearch.gather` → `render_report` → PDF response, all inside one `report` trace.
+
+The intent agent reads the request and may only pick an issuer through its search tool; `ReportRequestService` accepts only a ticker that tool returned and plans the years in code. With the provider `auto`, a call reruns on Gemini from the original messages when vLLM is unreachable, times out or answers 5xx.
+
+`WebSearch` is the one way into web search. It searches every topic at once behind a Redis cache, lets a model write claims from the pages found, and keeps a claim only when its URL belongs to that topic's results, every number written in digits is on that page (`.` and `,` are read alike, since separators differ by language), and it holds no link. Units, wording and the truth of the page are not checked, which is why each claim is printed with its source. Any failure or an overrun of the time limit is logged and returned as "unavailable" instead of raised, because a report does not depend on the web. A Redis failure during the search only costs the cache.
+
+The writer's system prompt has two parts. `SYSTEM_PROMPT` in `writer.py` holds what may be claimed (sources, numbers, no financial-statement figures, forecasts or recommendations) and wins; `SKILL.md` beside it holds only the writing style and can be edited without touching code.
+
+Inside `report/` imports run one way: `agents/` → `web_search/` → `llm/`. `dependencies.py` is the one place that builds model clients, agents and the web search from the application resources, so the router only names what it needs and tests replace it there. `pdf/` receives finished values and never searches, calls a model or reads the database.
 
 ## Folder watcher
 
@@ -84,7 +96,11 @@ The one configuration call in `main.py` installs handlers for application errors
 | `auth/router.py`, `auth/google.py` | Serve login, callback, logout and `/me`. Only `google.py` imports Authlib; it turns Google's callback into a `GoogleIdentity`, and tests replace that one step through the `google_verifier` dependency. |
 | `shared/resources.py` | Define `AppResources` and `get_resources`, the one typed reader of `app.state`. |
 | `shared/health.py` | Serve `/health`, `/health/db` and `/health/vllm`; readiness reads the engine and the vLLM settings through `get_resources`. |
-| `report/router.py`, `report/services.py` | Serve `POST /v1/report`: the router builds the intent agent through the `get_intent_agent` dependency (tests replace it) from `LLM_INTENT_PROVIDER`; in `auto` the agent reruns on Gemini, from the original messages, when vLLM is unreachable, times out or answers 5xx, and `ReportRequestService` accepts only a ticker the issuer search returned, then plans the years in code. The router wraps resolution in the `report` trace and passes the tracing client to the agent, which traces each provider attempt and its model and tool calls. `report/pdf.py` renders the result, for now as a one-page placeholder. Model clients, the agent prompt and its tools live in `report/agents/`. |
+| `report/router.py`, `report/dependencies.py`, `report/services.py` | Serve `POST /v1/report`, wire it from the application resources, and run the [report flow](#report-flow). |
+| `report/llm/` | Build the model clients and call them with fallback; knows nothing of agents or web search. |
+| `report/agents/` | Hold the intent agent, its prompt, its tools and the issuer search behind them. |
+| `report/web_search/` | Hold the cached search, the claim writer with its style guide, and the claim check; only `tavily.py` knows the search vendor. |
+| `report/pdf/` | `report.py` decides what the PDF says; `document.py` writes it, for now as plain text over as many pages as it needs. |
 | `router.py` | Inject the application resources, validate the multipart request shape, build `ExtractionService`, call the service once, and serialize the result; the only Extraction module that touches HTTP. |
 | `shared/exceptions/exception_handlers.py` | Configure the three exception layers and request validation; hold the shared public JSON response models, serializer and the logged application-error response. |
 | `shared/exceptions/errors.py` | Define the `AppException` base (code, status, safe message) and `UploadLimitException`, raised by both the body-limit middleware and ZIP validation. |

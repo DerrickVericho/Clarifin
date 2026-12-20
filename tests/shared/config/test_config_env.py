@@ -11,6 +11,7 @@ from shared.config.settings import (
     RedisSettings,
     TelemetrySettings,
     UploadSettings,
+    WebSearchSettings,
 )
 
 GROUPS = (
@@ -19,6 +20,7 @@ GROUPS = (
     RedisSettings,
     AuthSettings,
     UploadSettings,
+    WebSearchSettings,
     IngestSettings,
     TelemetrySettings,
     LangfuseSettings,

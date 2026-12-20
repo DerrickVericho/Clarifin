@@ -5,8 +5,8 @@ from collections.abc import Awaitable, Callable, Sequence
 from langchain_core.messages import HumanMessage, SystemMessage
 from langchain_core.tools import BaseTool
 
-from report.agents.llm import complete_with_fallback
-from report.records import ProviderClient
+from report.llm.client import ProviderClient
+from report.llm.completion import complete_with_fallback
 from report.schemas import RequestIntent
 from shared.telemetry.tracing import Tracing
 

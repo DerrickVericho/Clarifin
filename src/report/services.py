@@ -1,4 +1,4 @@
-"""Resolve a free-text report request to one stored issuer and concrete fiscal years."""
+"""Resolve a free-text report request, then gather what the report says about its issuer."""
 
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
@@ -13,14 +13,24 @@ from report.errors import (
 from report.periods import plan_years
 from report.repositories import IssuerRepository
 from report.schemas import ResolvedRequest
+from report.web_search.records import WebContext
+from report.web_search.service import WebSearch
 
 
 class ReportRequestService:
-    """Bind report requests to stored issuers and fiscal years."""
+    """Bind report requests to stored issuers and fiscal years, and gather their content."""
 
     def __init__(self, sessions: async_sessionmaker[AsyncSession]) -> None:
         """Keep the repository the resolution flow reads from."""
         self.repository = IssuerRepository(sessions)
+
+    async def prepare(
+        self, text: str, agent: IntentAgent, web_search: WebSearch
+    ) -> tuple[ResolvedRequest, WebContext]:
+        """Resolve the request, then gather web context about the issuer it names."""
+        resolved = await self.resolve(text, agent)
+        context = await web_search.gather(resolved.ticker, resolved.entity_name)
+        return resolved, context
 
     async def resolve(self, text: str, agent: IntentAgent) -> ResolvedRequest:
         """Let the agent pick an issuer through the search tool, then plan its fiscal years."""

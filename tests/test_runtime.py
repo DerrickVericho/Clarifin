@@ -1,6 +1,7 @@
 """Application lifecycle, readiness and configuration checks."""
 
 import asyncio
+import json
 import tomllib
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -19,6 +20,7 @@ from shared.config.settings import (
     RedisSettings,
     Settings,
     TelemetrySettings,
+    WebSearchSettings,
     get_settings,
 )
 from shared.middleware.upload_body_limit import UploadBodyLimitMiddleware
@@ -54,6 +56,33 @@ def test_application_lifespan_health_and_pool_closure() -> None:
         ).status == 503
 
     asyncio.run(scenario())
+
+
+@pytest.mark.parametrize(
+    ("key", "levels"),
+    [(None, ["WARNING"]), (SecretStr("tvly-secret"), [])],
+)
+def test_start_warns_once_when_web_search_has_no_key(
+    capsys: pytest.CaptureFixture[str], key: SecretStr | None, levels: list[str]
+) -> None:
+    websearch = WebSearchSettings(tavily_api_key=key)
+    app = create_app(Settings(websearch=websearch))
+
+    async def scenario() -> None:
+        async with app.router.lifespan_context(app):
+            assert app.state.resources.websearch is websearch
+
+    asyncio.run(scenario())
+
+    # Starting the app replaces the root log handlers, so read its JSON lines from stdout.
+    output = capsys.readouterr().out
+    records = [json.loads(line) for line in output.splitlines() if line.startswith("{")]
+    assert [
+        record["level"]
+        for record in records
+        if record["event"] == "web_search_not_configured"
+    ] == levels
+    assert "tvly-secret" not in output
 
 
 def test_upload_limit_guards_the_versioned_filings_route() -> None:
